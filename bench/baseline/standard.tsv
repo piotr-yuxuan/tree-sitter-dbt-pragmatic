@@ -316,10 +316,10 @@ tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__log
 tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_catalog.sql	model	1	0	0	27	0	0	e567e765ee2b
 tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_input_columns.sql	model	1	0	0	5	0	0	4ae316af1507
 tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_results.sql	model	1	0	0	17	0	0	b1bfad948823
-tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_results_part_1.sql	model	1	639	0	35	0	0	b7f0f42a6f32
-tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_results_part_2.sql	model	1	639	0	35	0	0	b7f0f42a6f32
-tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_results_part_3.sql	model	1	639	0	35	0	0	b7f0f42a6f32
-tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_results_part_4.sql	model	1	639	0	35	0	0	b7f0f42a6f32
+tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_results_part_1.sql	model	1	0	0	35	0	0	9919d826e999
+tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_results_part_2.sql	model	1	0	0	35	0	0	9919d826e999
+tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_results_part_3.sql	model	1	0	0	35	0	0	9919d826e999
+tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__logical_test_results_part_4.sql	model	1	0	0	35	0	0	9919d826e999
 tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__medical_claim_claim_flags.sql	model	1	0	0	111	0	0	345e0191cbe1
 tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__medical_claim_line_flags.sql	model	1	0	0	156	0	0	7c8533bd6cfb
 tuva-health/tuva	tuva-health__tuva/models/data_quality/logical/data_quality__medication_flags.sql	model	1	0	0	30	0	0	6091d63e3c26
@@ -1992,7 +1992,7 @@ fivetran/dbt_jira	fivetran__dbt_jira/models/intermediate/int_jira__project_metri
 fivetran/dbt_jira	fivetran__dbt_jira/models/intermediate/int_jira__user_metrics.sql	model	1	0	0	12	0	0	43cfce99f967
 fivetran/dbt_jira	fivetran__dbt_jira/models/jira__daily_issue_field_history.sql	model	1	0	0	23	0	0	da90107136c4
 fivetran/dbt_jira	fivetran__dbt_jira/models/jira__daily_sprint_issue_history.sql	model	1	0	0	8	0	0	fa494961158a
-fivetran/dbt_jira	fivetran__dbt_jira/models/jira__issue_enhanced.sql	model	1	1512	0	8	0	0	e79969794ea7
+fivetran/dbt_jira	fivetran__dbt_jira/models/jira__issue_enhanced.sql	model	1	0	0	8	0	0	36cb5e1c6ed5
 fivetran/dbt_jira	fivetran__dbt_jira/models/jira__issue_status_transitions.sql	model	1	0	0	12	0	0	16b021dc1ee4
 fivetran/dbt_jira	fivetran__dbt_jira/models/jira__project_enhanced.sql	model	1	0	0	7	0	0	a00bd0c64654
 fivetran/dbt_jira	fivetran__dbt_jira/models/jira__sprint_enhanced.sql	model	1	0	0	15	0	0	02246e15be06

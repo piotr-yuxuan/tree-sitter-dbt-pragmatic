@@ -168,3 +168,88 @@ select {{ x[1:] }} as a, {{ f(**kwargs) }} as b from t
       (jinja_expression (macro_call (identifier) (jinja_arguments (jinja_rest))))
       (alias (identifier))))
   (from_clause (relation (table_reference (identifier)))))
+
+==================
+A package's ref
+==================
+
+select * from {{ dbt_unit_testing.ref('orders') }}
+
+---
+
+(source_file
+  (select_clause (select_item (column_reference)))
+  (from_clause
+    (relation
+      (table_reference
+        (jinja_expression (dbt_ref (identifier) (jinja_arguments (jinja_string))))))))
+
+==================
+builtins' source
+==================
+
+select * from {{ builtins.source('s', 't') }}
+
+---
+
+(source_file
+  (select_clause (select_item (column_reference)))
+  (from_clause
+    (relation
+      (table_reference
+        (jinja_expression
+          (dbt_source (identifier) (jinja_arguments (jinja_string) (jinja_string))))))))
+
+==================
+An attribute named ref
+==================
+
+select {{ node.ref }}
+
+---
+
+(source_file
+  (select_clause
+    (select_item (jinja_expression (jinja_attribute (identifier) (identifier))))))
+
+==================
+A package's macro around a ref
+==================
+
+select {{ dbt_utils.star(ref('x')) }}
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (jinja_expression
+        (macro_call
+          (jinja_attribute (identifier) (identifier))
+          (jinja_arguments (dbt_ref (jinja_arguments (jinja_string)))))))))
+
+==================
+Qualified calls that stay macro calls
+==================
+
+select {{ a.b.ref('x') }}, {{ (x).ref('y') }}, {{ var.ref('z') }}
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (jinja_expression
+        (macro_call
+          (jinja_attribute (jinja_attribute (identifier) (identifier)) (identifier))
+          (jinja_arguments (jinja_string)))))
+    (select_item
+      (jinja_expression
+        (macro_call
+          (jinja_attribute (jinja_parenthesized (identifier)) (identifier))
+          (jinja_arguments (jinja_string)))))
+    (select_item
+      (jinja_expression
+        (macro_call
+          (jinja_attribute (identifier) (identifier))
+          (jinja_arguments (jinja_string)))))))

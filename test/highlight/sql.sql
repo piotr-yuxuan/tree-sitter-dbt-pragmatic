@@ -12,3 +12,5 @@ select cast(a as int), coalesce(b, true) from t
 --                                 ^ boolean
 select 1 /* a note */
 --       ^ comment
+with a as (select 1) select * from a
+--     ^ keyword

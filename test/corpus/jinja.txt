@@ -104,3 +104,76 @@ A config whose argument is an expression
           (jinja_binary_expression
             (dbt_var (jinja_arguments (jinja_string)))
             (jinja_string)))))))
+
+==================
+A call before the first CTE
+==================
+
+with {{ m() }} a as (select 1) select * from a
+
+---
+
+(source_file
+  (with_clause
+    (jinja_expression (macro_call (identifier) (jinja_arguments)))
+    (cte (identifier) (select_clause (select_item (number)))))
+  (select_clause (select_item (column_reference)))
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+A call between two CTEs
+==================
+
+with a as (select 1), {{ log('x') }} b as (select 2) select * from b
+
+---
+
+(source_file
+  (with_clause
+    (cte (identifier) (select_clause (select_item (number))))
+    (jinja_expression (macro_call (identifier) (jinja_arguments (jinja_string))))
+    (cte (identifier) (select_clause (select_item (number)))))
+  (select_clause (select_item (column_reference)))
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+A call and a comma between two CTEs
+==================
+
+with a as (select 1), {{ log('x') }}, b as (select 2) select * from b
+
+---
+
+(source_file
+  (with_clause
+    (cte (identifier) (select_clause (select_item (number))))
+    (jinja_expression (macro_call (identifier) (jinja_arguments (jinja_string))))
+    (cte (identifier) (select_clause (select_item (number)))))
+  (select_clause (select_item (column_reference)))
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+A call that names a CTE
+==================
+
+with {{ name }} as (select 1) select 1
+
+---
+
+(source_file
+  (with_clause
+    (cte (jinja_expression (identifier)) (select_clause (select_item (number)))))
+  (select_clause (select_item (number))))
+
+==================
+Two calls ending a with list
+==================
+
+with {{ a }} {{ b }} select 1
+
+---
+
+(source_file
+  (with_clause (jinja_expression (identifier)))
+  (jinja_expression (identifier))
+  (select_clause (select_item (number))))

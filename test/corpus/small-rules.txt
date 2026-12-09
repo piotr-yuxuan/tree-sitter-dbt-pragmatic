@@ -200,3 +200,144 @@ A macro's body as a select list's fragment; units stay units
   (jinja_block_tag)
   (jinja_expression (identifier))
   (jinja_expression (identifier)))
+
+==================
+A macro's body, a list of CTEs
+==================
+
+{% macro m() %}a as (select 1 from t), b as (select x from a join u on a.x = u.x){% endmacro %}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (cte_fragment
+    (cte
+      (identifier)
+      (select_clause (select_item (number)))
+      (from_clause (relation (table_reference (identifier)))))
+    (cte
+      (identifier)
+      (select_clause (select_item (column_reference (identifier))))
+      (from_clause (relation (table_reference (identifier))))
+      (join_clause
+        (relation (table_reference (identifier)))
+        (join_condition
+          (binary_expression
+            (column_reference (identifier) (identifier))
+            (column_reference (identifier) (identifier)))))))
+  (jinja_block_tag))
+
+==================
+A macro's body, a leading comma before a CTE
+==================
+
+{% macro m() %}, a as (select 1){% endmacro %}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (cte_fragment (cte (identifier) (select_clause (select_item (number)))))
+  (jinja_block_tag))
+
+==================
+A macro's body, CTEs then a select
+==================
+
+{% macro m() %}a as (select 1) select * from a{% endmacro %}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (cte_fragment (cte (identifier) (select_clause (select_item (number)))))
+  (select_clause (select_item (column_reference)))
+  (from_clause (relation (table_reference (identifier))))
+  (jinja_block_tag))
+
+==================
+A macro's body, a call then CTEs
+==================
+
+{% macro m() %}{{ 'WITH ' -}} a as (select 1) select * from a{% endmacro %}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (cte_fragment
+    (jinja_expression (jinja_string))
+    (cte (identifier) (select_clause (select_item (number)))))
+  (select_clause (select_item (column_reference)))
+  (from_clause (relation (table_reference (identifier))))
+  (jinja_block_tag))
+
+==================
+CTEs after a set block and a call
+==================
+
+{% set q %}select 1 from t{% endset %}{{ log('x') }} a as (select 2) select * from a
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (select_clause (select_item (number)))
+  (from_clause (relation (table_reference (identifier))))
+  (jinja_block_tag)
+  (cte_fragment
+    (jinja_expression (macro_call (identifier) (jinja_arguments (jinja_string))))
+    (cte (identifier) (select_clause (select_item (number)))))
+  (select_clause (select_item (column_reference)))
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+A macro's body, a call alone
+==================
+
+{% macro m() %}{{ return(adapter.dispatch('m')()) }}{% endmacro %}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (jinja_expression
+    (macro_call
+      (identifier)
+      (jinja_arguments
+        (macro_call
+          (macro_call (jinja_attribute (identifier) (identifier)) (jinja_arguments (jinja_string)))
+          (jinja_arguments)))))
+  (jinja_block_tag))
+
+==================
+A set block's body, a ref alone
+==================
+
+{% set q %}{{ ref('a') }}{% endset %}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (jinja_expression (dbt_ref (jinja_arguments (jinja_string))))
+  (jinja_block_tag))
+
+==================
+A macro's body, a call in a select fragment
+==================
+
+{% macro m() %}{{ x }} a + 1 as c{% endmacro %}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (select_fragment
+    (select_item
+      (binary_expression
+        (templated_expression (jinja_expression (identifier)) (column_reference (identifier)))
+        (number))
+      (alias (identifier))))
+  (jinja_block_tag))

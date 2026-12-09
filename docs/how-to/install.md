@@ -51,6 +51,11 @@ allow`:
 ast-grep run --custom-languages allow --lang dbtpragmatic --pattern "{{ ref(\$A) }}" models/
 ```
 
+That pattern matches `ref` alone. A package's `{{ dbt_unit_testing.ref('m') }}`
+and `builtins.ref('m')` are `dbt_ref` nodes too, with the name before the `.`
+in their text: a rule of `kind: dbt_ref` matches all three
+(`docs/reference/limitations.md`, Jinja's expressions).
+
 `tests/ast-grep/patterns.yml` holds working patterns with their matches.
 
 ### Patterns that cannot work
