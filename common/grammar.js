@@ -251,7 +251,13 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       )),
       window_definition: $ => seq(field('name', $.identifier), alias(token(AS_PAREN), 'as ('), $._window_body, ')'),
 
-      ...list('select_list', $ => $.select_item),
+      // A star, then an item with no comma between: a block that renders the
+      // star in one case and a loop of items in the other, both read, the
+      // loop's separator skipped (dbt_utils' union.sql).
+      ...list('select_list', $ => choice($.select_item, seq(alias($._star_item, $.select_item), $.select_item))),
+      // Lower than a star alone: where an alias or a modifier may follow the
+      // star, it is the star's.
+      _star_item: $ => prec(-1, field('value', alias('*', $.column_reference))),
       ...list('cte_list', $ => choice($.cte, ...J($.jinja_expression))),
       ...list('relation_list', $ => $.relation),
       ...list('expression_list', $ => $._argument),
