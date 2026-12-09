@@ -69,6 +69,9 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
     'unbounded', 'unpivot', 'using', 'view', 'when', 'within group',
     'with time zone', 'without time zone', 'is distinct from', 'is not distinct from',
     'natural', 'asof', 'left', 'right', 'full', 'outer', 'inner', 'cross', 'anti', 'semi', 'positional',
+    // The keywords a fragment's item begins with, so that loose text may
+    // still hold them where the fragment ends early.
+    'cast', 'try_cast', 'extract',
   ];
 
   const CLAUSE_WORDS = [
@@ -175,6 +178,28 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       // `case x {{ cases }} end`: the case's value, or a `{{ }}` among its whens.
       ...J(() => [[$._operand, $.case_expression]]),
       [$._flat_group, $._token_term],
+      // A block's body read as a select list's fragment or as loose text:
+      // the same tokens begin both, and the parser keeps both readings until
+      // one fails (plan 019, the else view of macros).
+      ...J(() => [
+        [$._fragment], [$._bare, $._fragment],
+        // An item's value, or a term of loose text.
+        [$._fragment_value, $._token_term], [$._fragment_value, $._operand, $._token_term],
+        [$._operand, $._token_term], [$._plain_primary, $._token_term],
+        [$._simple_name, $._token_term], [$._name_part, $._token_term],
+        [$._cast_call, $._token_term], [$.extract_expression, $._token_term],
+        [$.case_expression, $._token_term], [$.exists_expression, $._token_term],
+        [$.interval_expression, $._token_term], [$.named_argument, $._token_term],
+        [$.struct_entry, $._token_term],
+        // A value, or the expression it begins.
+        [$._fragment_value, $._expression], [$._fragment_value, $._operand],
+        // A bracket: a call's or a list's, a group of loose text, a subquery.
+        [$._bare, $._expression_list], [$._unit, $.subquery],
+        [$.list_literal, $.group], [$.struct_literal, $.group],
+        // A `{{ }}` after an item: a unit, a value, or a loose term.
+        [$._jinja_unit, $._operand, $._token_term], [$._jinja_unit, $._name_part, $._token_term],
+        [$._jinja_unit, $.struct_literal, $._token_term],
+      ]),
     ],
 
     rules: {
@@ -183,7 +208,9 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       _content: $ => choice(seq(alias($._bare, $.loose), repeat($._unit)), repeat1($._unit)),
       _unit: $ => choice(
         $._clause,
-        seq(jinja ? choice(';', $._jinja_unit, $.jinja_block_tag) : ';', optional(alias($._bare, $.loose))),
+        seq(jinja ? choice(';', $._jinja_unit) : ';', optional(alias($._bare, $.loose))),
+        // A macro's or a set block's body may be a select list's fragment.
+        ...J(() => [seq($.jinja_block_tag, optional($._outside))]),
       ),
       // A `{{ macro() }}` that stands for a clause or a statement.
       // `{% raw %}…{% endraw %}` renders its text as it stands: a unit too, and
@@ -194,6 +221,35 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       // what a unit does, or a run of units would be dropped for loose text.
       ...(jinja ? { _jinja_unit: $ => prec.dynamic(-1, choice($.jinja_expression, $.jinja_raw)) } : {}),
       _bare: $ => prec.dynamic(-3, prec.right(repeat1(choice($._term, ',')))),
+      ...(jinja ? {
+        // What a block tag's body may begin with: a select list's fragment,
+        // as a macro renders one, `cast(null as text) as a, b`, else loose
+        // text. Only there: elsewhere the readings it adds cost files.
+        _outside: $ => choice(alias($._bare, $.loose), alias($._fragment, $.select_fragment)),
+        _fragment: $ => seq(
+          optional($._select_list_sep), $._fragment_item,
+          repeat(seq($._select_list_sep, $._fragment_item)), optional($._select_list_sep),
+        ),
+        // A fragment's item, a select item whose value is not a `{{ }}`: a
+        // `{{ }}` alone is a unit, and `{{ config(…) }}` at a file's top stays one.
+        _fragment_item: $ => alias($._fragment_select_item, $.select_item),
+        _fragment_select_item: $ => prec.right(seq(
+          field('value', $._fragment_value), repeat($.star_modifier), optional(field('alias', $.alias)),
+        )),
+        // An expression's forms, but none that starts with a `{{ }}`: a `{{ }}`
+        // alone, `{{ a }} {{ b }}` and `{{ f() }} over (…)`; those are units.
+        _fragment_value: $ => choice(
+          $.binary_expression, $.unary_expression, $.is_expression,
+          $.between_expression, $.in_expression, $.like_expression,
+          $.cast_expression, $.subscript_expression, $.json_access, $.field_access,
+          ...J(() => [alias($._templated_parameter, $.parameter)]),
+          alias($._cast_call, $.cast_expression), $.column_reference, $.number, $.string,
+          $.dollar_string, kw('true'), kw('false'), kw('null'), $.parameter, $.function_call,
+          $.extract_expression, $.case_expression, $.parenthesized_expression, $.subquery,
+          $.exists_expression, $.list_literal, $.struct_literal, $.interval_expression,
+          $.typed_literal,
+        ),
+      } : {}),
 
       // Clauses
 
@@ -490,7 +546,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         $.identifier, $.quoted_identifier, $.parameter, $.string,
         $.dollar_string, $.number, $.operator, ...OPERATORS, '.',
         ...LOOSE_KEYWORDS.map(kw), alias($._keyword_call, $.function_call),
-        ...J(() => [prec.dynamic(-1, $.jinja_expression), alias($._templated_parameter, $.parameter)]),
+        ...J(() => [prec.dynamic(-1, $.jinja_expression), $.templated_name, alias($._templated_parameter, $.parameter)]),
       ),
       // The calls whose arguments hold `from`, a call in loose text too, where
       // `(… from …)` would otherwise read as a from clause:

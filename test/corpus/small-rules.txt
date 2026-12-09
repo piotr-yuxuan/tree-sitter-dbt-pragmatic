@@ -10,7 +10,7 @@ A positional parameter Jinja completes, in a macro's body
 
 (source_file
   (jinja_block_tag)
-  (loose (parameter (jinja_expression (identifier))))
+  (select_fragment (select_item (parameter (jinja_expression (identifier)))))
   (jinja_block_tag))
 
 ==================
@@ -42,16 +42,17 @@ Trim from a subscript, in a macro's body
 
 (source_file
   (jinja_block_tag)
-  (loose
-    (function_call
-      (arguments
-        (string)
-        (subscript_expression
-          (function_call
-            (column_reference (identifier))
-            (arguments (column_reference (identifier)) (string)))
-          (jinja_expression (identifier)))))
-    (jinja_expression (identifier)))
+  (select_fragment
+    (select_item
+      (function_call
+        (arguments
+          (string)
+          (subscript_expression
+            (function_call
+              (column_reference (identifier))
+              (arguments (column_reference (identifier)) (string)))
+            (jinja_expression (identifier)))))
+      (alias (jinja_expression (identifier)))))
   (jinja_block_tag))
 
 ==================
@@ -175,3 +176,27 @@ select struct(parse_json({{ col }}) as {{ name }}) as s,
     (select_item
       (interval_expression (string) (identifier) (identifier))
       (alias (identifier)))))
+
+==================
+A macro's body as a select list's fragment; units stay units
+==================
+
+{% macro m() %}
+    cast(null as text) as a,
+    {{ prefix }}_b,
+    null as c
+{% endmacro %}
+{{ a }}
+{{ b }}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (select_fragment
+    (select_item (cast_expression (type (identifier))) (alias (identifier)))
+    (select_item (column_reference (templated_name (jinja_expression (identifier)) (identifier))))
+    (select_item (alias (identifier))))
+  (jinja_block_tag)
+  (jinja_expression (identifier))
+  (jinja_expression (identifier)))

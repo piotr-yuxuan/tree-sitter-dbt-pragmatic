@@ -39,3 +39,13 @@ A tag is parsed only when the whitelist reads it: `set a[, b] = V`,
 holding no `{` outside a string, in at most 1,024 bytes. Any other tag,
 `{% call %}`, `{% macro %}`'s arguments, a dict as a value, is one opaque
 `jinja_tag`.
+
+## Fragments
+
+A macro's or a set block's body, right after its block tag, may be read
+as a select list's fragment, `cast(null as text) as a, b`: a
+`select_fragment` of `select_item` nodes. Only there: elsewhere loose text
+stays loose, since the readings a fragment adds cost files. A body that
+starts like a fragment and turns to prose may fail where loose text would
+not: automate-dv's `shared_helpers.sql`, of the held-out set, sets an
+error message, `Model '{{ model.unique_id }}' does not include …`.
