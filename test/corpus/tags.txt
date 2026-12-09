@@ -1,0 +1,102 @@
+==================
+Set tags with ref and a list
+==================
+
+{% set orders = ref('orders') %}
+{% set cols = ['a', 'b'] %}
+select * from {{ orders }}
+
+---
+
+(source_file
+  (jinja_set_tag (identifier) (dbt_ref (jinja_arguments (jinja_string))))
+  (jinja_set_tag (identifier) (jinja_list (jinja_string) (jinja_string)))
+  (select_clause (select_item (column_reference)))
+  (from_clause (relation (table_reference (jinja_expression (identifier))))))
+
+==================
+If, do and for tags; end tags are opaque
+==================
+
+{% if is_incremental() %}
+{% do log('x', info=true) %}
+{% endif %}
+{% for c in dbt_utils.get_filtered_columns_in_relation(ref('a')) %}
+{% endfor %}
+select 1
+
+---
+
+(source_file
+  (jinja_if_tag (dbt_is_incremental))
+  (jinja_do_tag
+    (macro_call (identifier) (jinja_arguments (jinja_string) (jinja_keyword_argument (identifier)))))
+  (jinja_tag)
+  (jinja_for_tag
+    (identifier)
+    (macro_call
+      (jinja_attribute (identifier) (identifier))
+      (jinja_arguments (dbt_ref (jinja_arguments (jinja_string))))))
+  (jinja_tag)
+  (select_clause (select_item (number))))
+
+==================
+A filter in a head, and a set block's boundaries
+==================
+
+{% macro m(a) %}
+{% set x = y | default('z') %}
+{% set q %}select 1{% endset %}
+{% endmacro %}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (jinja_set_tag (identifier) (jinja_filter (identifier) (identifier) (jinja_arguments (jinja_string))))
+  (jinja_block_tag)
+  (select_clause (select_item (number)))
+  (jinja_block_tag)
+  (jinja_block_tag))
+
+==================
+Two names to set and to loop over, a test, and what stays a rest
+==================
+
+{% set a, b = x, 2 %}
+{% for k, v in d.items() %}{% endfor %}
+{% if v is not none and k in keys %}{% endif %}
+select 1
+
+---
+
+(source_file
+  (jinja_set_tag (identifier) (identifier) (identifier) (jinja_rest))
+  (jinja_for_tag
+    (identifier)
+    (identifier)
+    (macro_call (jinja_attribute (identifier) (identifier)) (jinja_arguments)))
+  (jinja_tag)
+  (jinja_if_tag
+    (jinja_binary_expression
+      (jinja_test (identifier))
+      (jinja_binary_expression (identifier) (identifier))))
+  (jinja_tag)
+  (select_clause (select_item (number))))
+
+==================
+Tags kept opaque: a dict with a filter, a value that starts a dict, an elif
+==================
+
+{% set k = {x | lower: v} %}
+{% set d = {'a': x | lower} %}
+{% if a %}select 1{% elif b %}select 2{% endif %}
+
+---
+
+(source_file
+  (jinja_tag)
+  (jinja_tag)
+  (jinja_if_tag (identifier))
+  (select_clause (select_item (number)))
+  (skipped_branch))

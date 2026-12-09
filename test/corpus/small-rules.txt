@@ -1,0 +1,202 @@
+==================
+A positional parameter Jinja completes, in a macro's body
+==================
+
+{% macro snowflake__column_identifier(column_index) -%}
+    ${{ column_index }}
+{%- endmacro %}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (select_fragment (select_item (parameter (jinja_expression (identifier)))))
+  (jinja_block_tag))
+
+==================
+Character types that vary
+==================
+
+select 'a'::char varying as a, 'b'::nchar varying as b,
+  cast(c as character varying(10)) as c
+
+---
+
+(source_file
+  (select_clause
+    (select_item (cast_expression (string) (type)) (alias (identifier)))
+    (select_item (cast_expression (string) (type)) (alias (identifier)))
+    (select_item
+      (cast_expression (column_reference (identifier)) (type (number)))
+      (alias (identifier)))))
+
+==================
+Trim from a subscript, in a macro's body
+==================
+
+{% macro databricks__full_name_split(part_name) %}
+    trim('"' from split(full_table_name, '[.]')[{{ part_index }}]) as {{ part_name }}
+{% endmacro %}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (select_fragment
+    (select_item
+      (function_call
+        (arguments
+          (string)
+          (subscript_expression
+            (function_call
+              (column_reference (identifier))
+              (arguments (column_reference (identifier)) (string)))
+            (jinja_expression (identifier)))))
+      (alias (jinja_expression (identifier)))))
+  (jinja_block_tag))
+
+==================
+Array and struct types with their elements
+==================
+
+select cast(split(ids, ';') as array<string>) as a,
+  cast(s as struct<a int, b array<string>>) as b,
+  x::ARRAY<string> as c
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (cast_expression
+        (function_call
+          (column_reference (identifier))
+          (arguments (column_reference (identifier)) (string)))
+        (type (type (identifier))))
+      (alias (identifier)))
+    (select_item
+      (cast_expression
+        (column_reference (identifier))
+        (type
+          (identifier) (type (identifier))
+          (identifier) (type (type (identifier)))))
+      (alias (identifier)))
+    (select_item
+      (cast_expression (column_reference (identifier)) (type (type (identifier))))
+      (alias (identifier)))))
+
+==================
+Select the top rows, as T-SQL does
+==================
+
+select top 1 generated_at from t;
+select top 10 * from u
+
+---
+
+(source_file
+  (select_clause (select_item (column_reference (identifier))))
+  (from_clause (relation (table_reference (identifier))))
+  (select_clause (select_item (column_reference)))
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+Spark's lateral view
+==================
+
+select contacts.*, merges
+from contacts
+lateral view explode(split(merged_object_ids, ';')) merges_view as merges
+
+---
+
+(source_file
+  (select_clause
+    (select_item (column_reference (identifier)))
+    (select_item (column_reference (identifier))))
+  (from_clause (relation (table_reference (identifier))))
+  (lateral_view_clause
+    (function_call
+      (column_reference (identifier))
+      (arguments
+        (function_call
+          (column_reference (identifier))
+          (arguments (column_reference (identifier)) (string)))))
+    (identifier)
+    (identifier)))
+
+==================
+Struct fields named in a call, as BigQuery does
+==================
+
+select struct('string' as col1, struct(42 as n) as col2) as s, safe_cast(x as int64) as i
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (function_call
+        (column_reference (identifier))
+        (arguments
+          (aliased_argument (string) (identifier))
+          (aliased_argument
+            (function_call
+              (column_reference (identifier))
+              (arguments (aliased_argument (number) (identifier))))
+            (identifier))))
+      (alias (identifier)))
+    (select_item
+      (function_call
+        (column_reference (identifier))
+        (arguments (aliased_argument (column_reference (identifier)) (identifier))))
+      (alias (identifier)))))
+
+==================
+A field named by Jinja, and an interval across units
+==================
+
+select struct(parse_json({{ col }}) as {{ name }}) as s,
+  interval '10 -12:30' day to minute as i
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (function_call
+        (column_reference (identifier))
+        (arguments
+          (aliased_argument
+            (function_call
+              (column_reference (identifier))
+              (arguments (jinja_expression (identifier))))
+            (jinja_expression (identifier)))))
+      (alias (identifier)))
+    (select_item
+      (interval_expression (string) (identifier) (identifier))
+      (alias (identifier)))))
+
+==================
+A macro's body as a select list's fragment; units stay units
+==================
+
+{% macro m() %}
+    cast(null as text) as a,
+    {{ prefix }}_b,
+    null as c
+{% endmacro %}
+{{ a }}
+{{ b }}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (select_fragment
+    (select_item (cast_expression (type (identifier))) (alias (identifier)))
+    (select_item (column_reference (templated_name (jinja_expression (identifier)) (identifier))))
+    (select_item (alias (identifier))))
+  (jinja_block_tag)
+  (jinja_expression (identifier))
+  (jinja_expression (identifier)))

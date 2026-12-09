@@ -1,0 +1,140 @@
+# ast-grep's patterns on test/fixtures/, each with the matches it must give,
+# `path:line` of each match's first line, read from the fixtures by hand.
+# tests/ast-grep/run runs them with each Jinja parser, the language's name
+# put in for `dbtpragmatic`. A pattern whose metadata names `enabled_by`
+# needs that feature of the parser: `heads` (decision 11 of plan 019, a
+# whitelisted tag's head parsed) or `statement` (decision 19, clauses
+# grouped into statements); without it, the pattern is not run.
+id: ref
+language: dbtpragmatic
+rule:
+  pattern: "{{ ref($A) }}"
+metadata:
+  expect:
+    - shop/analyses/order_counts.sql:1
+    - shop/models/marts/customers.sql:4
+    - shop/models/marts/customers.sql:5
+    - shop/models/marts/orders.sql:12
+    - shop/models/marts/orders.sql:16
+    - shop/models/staging/stg_customers.sql:5
+    - shop/models/staging/stg_orders.sql:4
+    - shop/snapshots/orders_snapshot.sql:3
+    - shop/tests/assert_positive_amount.sql:1
+    - sources/models/staging/stg_payments.sql:9
+---
+id: source-two
+language: dbtpragmatic
+rule:
+  pattern: "{{ source($A, $B) }}"
+metadata:
+  expect:
+    - sources/models/staging/stg_events.sql:7
+    - sources/models/staging/stg_payments.sql:7
+---
+id: source-any
+language: dbtpragmatic
+rule:
+  pattern: "{{ source($A, $$$) }}"
+metadata:
+  expect:
+    - sources/models/staging/stg_events.sql:7
+    - sources/models/staging/stg_payments.sql:7
+---
+# ast-grep matches no comma to nothing: `$$$` after one needs an argument,
+# as with its own languages, so config(materialized='view') does not match.
+id: config-materialized
+language: dbtpragmatic
+rule:
+  pattern: "{{ config(materialized=$M, $$$) }}"
+metadata:
+  expect:
+    - shop/models/marts/orders.sql:4
+    - sources/models/staging/stg_payments.sql:1
+---
+# A macro's call: dbt's own functions have their own nodes, and do not match.
+id: macro-call
+language: dbtpragmatic
+rule:
+  pattern: "{{ $F($$$) }}"
+metadata:
+  expect:
+    - shop/models/marts/orders.sql:25
+    - shop/models/staging/stg_orders.sql:13
+---
+# One argument only: var('start', '2020-01-01') does not match; a {{ }}
+# inside a string does.
+id: var-one
+language: dbtpragmatic
+rule:
+  pattern: "{{ var($A) }}"
+metadata:
+  expect:
+    - sources/models/staging/stg_payments.sql:8
+---
+# An expression alone reads as loose text, outside any clause: a pattern
+# of one gives ast-grep a context and selects the expression in it.
+id: cast
+language: dbtpragmatic
+rule:
+  pattern:
+    context: select cast($A as $T)
+    selector: cast_expression
+metadata:
+  expect:
+    - sources/models/staging/stg_payments.sql:5
+---
+id: coalesce
+language: dbtpragmatic
+rule:
+  pattern:
+    context: select coalesce($$$)
+    selector: function_call
+metadata:
+  expect:
+    - sources/models/staging/stg_events.sql:6
+    - sources/models/staging/stg_payments.sql:6
+---
+# Within a clause: a ref in a from clause, not in a join.
+id: ref-in-from
+language: dbtpragmatic
+rule:
+  pattern: "{{ ref($A) }}"
+  inside:
+    kind: from_clause
+    stopBy: end
+metadata:
+  expect:
+    - shop/analyses/order_counts.sql:1
+    - shop/models/marts/customers.sql:4
+    - shop/models/marts/orders.sql:12
+    - shop/models/marts/orders.sql:16
+    - shop/models/staging/stg_customers.sql:5
+    - shop/models/staging/stg_orders.sql:4
+    - shop/snapshots/orders_snapshot.sql:3
+    - shop/tests/assert_positive_amount.sql:1
+---
+# A ref in a whitelisted tag's head.
+id: ref-in-set
+language: dbtpragmatic
+rule:
+  kind: dbt_ref
+  inside:
+    kind: jinja_set_tag
+metadata:
+  enabled_by: heads
+  expect:
+    - sources/models/staging/stg_events.sql:2
+---
+# A statement of a select and a from only: one node, once clauses are
+# grouped; a with's final select belongs to the with's statement.
+id: select-star-statement
+language: dbtpragmatic
+rule:
+  pattern: select * from $T
+metadata:
+  enabled_by: statement
+  expect:
+    - shop/models/marts/orders.sql:12
+    - shop/models/marts/orders.sql:16
+    - shop/models/staging/stg_orders.sql:4
+    - shop/snapshots/orders_snapshot.sql:3

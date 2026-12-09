@@ -1,0 +1,77 @@
+==================
+Clauses at the top level, a join and a set operation
+==================
+
+select a.id, cast(s as int) from a left join b on a.id = b.id
+group by 1 order by 1 desc limit 10
+union all
+select 1, 2::text;
+
+---
+
+(source_file
+  (select_clause
+    (select_item (column_reference (identifier) (identifier)))
+    (select_item (cast_expression (column_reference (identifier)) (type (identifier)))))
+  (from_clause (relation (table_reference (identifier))))
+  (join_clause
+    (relation (table_reference (identifier)))
+    (join_condition
+      (binary_expression
+        (column_reference (identifier) (identifier))
+        (column_reference (identifier) (identifier)))))
+  (group_by_clause (number))
+  (order_by_clause (order_item (number)))
+  (limit_clause (number))
+  (set_operation)
+  (select_clause
+    (select_item (number))
+    (select_item (cast_expression (number) (type (identifier))))))
+
+==================
+A CTE with a window and a where
+==================
+
+with a as (
+  select id, sum(x) over (partition by id order by ts) as s
+  from t
+  where x > 1 and y is not null
+)
+select * from a
+
+---
+
+(source_file
+  (with_clause
+    (cte
+      (identifier)
+      (select_clause
+        (select_item (column_reference (identifier)))
+        (select_item
+          (function_call
+            (column_reference (identifier))
+            (arguments (column_reference (identifier)))
+            (over_clause
+              (partition_by_clause (column_reference (identifier)))
+              (order_by_clause (order_item (column_reference (identifier))))))
+          (alias (identifier))))
+      (from_clause (relation (table_reference (identifier))))
+      (where_clause
+        (binary_expression
+          (binary_expression (column_reference (identifier)) (number))
+          (is_expression (column_reference (identifier)))))))
+  (select_clause (select_item (column_reference)))
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+Comments of both kinds
+==================
+
+-- a line
+select /* a block */ 1
+
+---
+
+(source_file
+  (comment)
+  (select_clause (comment) (select_item (number))))

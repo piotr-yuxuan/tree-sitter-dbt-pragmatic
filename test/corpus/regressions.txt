@@ -1,0 +1,32 @@
+==================
+A star rendered beside a loop whose separator is skipped
+==================
+
+select
+    {% if dbt_command == 'compile' and ordered_column_names|length == 0 %}
+        *
+    {% endif %}
+    {% for col_name in ordered_column_names -%}
+        cast({{ col_name }} as {{ col_type }}) as {{ col.quoted }} {% if not loop.last %},{% endif -%}
+    {%- endfor %}
+from {{ relation }}
+
+---
+
+(source_file
+  (select_clause
+    (jinja_if_tag
+      (jinja_binary_expression
+        (jinja_binary_expression (identifier) (jinja_string))
+        (jinja_binary_expression (jinja_filter (identifier) (identifier)) (number))))
+    (select_item (column_reference))
+    (jinja_tag)
+    (jinja_for_tag (identifier) (identifier))
+    (select_item
+      (cast_expression
+        (jinja_expression (identifier))
+        (type (jinja_expression (identifier))))
+      (alias (jinja_expression (jinja_attribute (identifier) (identifier))))))
+  (skipped_branch)
+  (jinja_tag)
+  (from_clause (relation (table_reference (jinja_expression (identifier))))))
