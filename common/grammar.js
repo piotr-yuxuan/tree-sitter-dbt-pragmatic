@@ -15,16 +15,27 @@
  *   only (backslash escapes, `//` comments);
  * - jinja: false for the plain builds, where `{{`, `{%` and `{#` are SQL;
  * - heads: the heads of `{% set %}`, `{% if %}`, `{% for %}` and `{% do %}`
- *   parsed, and `{{ }}` inside a `--` comment; all still extras.
+ *   parsed, and `{{ }}` inside a `--` comment; all still extras. True is
+ *   its three parts, PARTS; bench/slot-fall builds them one by one, passing
+ *   a list of them.
  */
+
+// The parts of `heads`: the comment rule, `jinja_tag` as a sequence, the
+// heads' rules.
+const PARTS = ['comment', 'tag-sequence', 'heads'];
 
 /** The grammar of the parser that OPTIONS describe. */
 module.exports = function dbtPragmatic({ family, jinja, heads }) {
-  if (!['standard', 'snowflake'].includes(family) || typeof jinja !== 'boolean' || typeof heads !== 'boolean') {
+  const parts = heads === true ? PARTS : heads === false ? [] : heads;
+  const valid = ['standard', 'snowflake'].includes(family) && typeof jinja === 'boolean'
+    && Array.isArray(parts) && parts.every((part) => PARTS.includes(part));
+  if (!valid) {
     throw new Error(`dbt_pragmatic: bad options ${JSON.stringify({ family, jinja, heads })}`);
   }
   const SNOWFLAKE = family === 'snowflake';
-  const HEADS = jinja && heads;
+  const COMMENT = jinja && parts.includes('comment');
+  const TAG_SEQUENCE = jinja && parts.includes('tag-sequence');
+  const HEADS = jinja && parts.includes('heads');
   /** RULES on a switch; spread into a choice. */
   const IF = (on, ...rules) => (on ? rules : []);
   /** RULES of Jinja, none in a plain build; spread into a choice. */
@@ -110,7 +121,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
   const TAG_CLOSE = alias(/[-+]?%\}/, '%}');
   const tagOpener = (word) => alias(token(seq(/\{%[-+]?/, /\s*/, word, /\s/)), `{% ${word}`);
   // The opaque rest of a tag: anything up to `%}`.
-  const TAG_REST = new RegExp(String.raw`([^%'"]|%[^}]|${JSTRING})+`);
+  const TAG_REST = new RegExp(solid(String.raw`[^\s%'"]|%[^\s}]|%\s+[^\s}]|${JSTRING}`));
   const EXPR_CLOSE = alias(/[-+]?\}\}/, '}}');
   // Jinja's own constants, in either case: plain strings, since tree-sitter
   // takes a regexp valid only inside Jinja for no keyword at all.
@@ -504,7 +515,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       parameter: _ => /\$[\p{L}\p{N}_]+/,
       number: _ => /\d[\d_]*(\.\d*)?([eE][-+]?\d+)?|\.\d+([eE][-+]?\d+)?/,
       operator: _ => /[-+*\/%<>=!~^&|#@?:]+/,
-      comment: $ => (HEADS
+      comment: $ => (COMMENT
         // `-- depends_on: {{ ref('x') }}`: dbt reads the `{{ }}` of a comment.
         ? choice(
           token(choice(/\/\*[^*]*\*+([^\/*][^*]*\*+)*\//, ...IF(SNOWFLAKE, /\/\/[^\n]*/))),
@@ -525,7 +536,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
 
       ...(jinja ? {
         jinja_comment: _ => /\{#([^#]|#+[^#}])*#+\}/,
-        jinja_tag: $ => (HEADS
+        jinja_tag: $ => (TAG_SEQUENCE
           ? seq(TAG_OPEN, optional($._tag_rest), TAG_CLOSE)
           : new RegExp(String.raw`\{%([^%'"]|%+[^%}]|${JSTRING})*%+\}`)),
         jinja_expression: $ => seq(alias(EXPR_OPEN, '{{'), $._dbt_body, EXPR_CLOSE),
@@ -607,6 +618,10 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         jinja_string: _ => token(new RegExp(JSTRING)),
       } : {}),
 
+      ...(TAG_SEQUENCE || HEADS ? {
+        _tag_rest: $ => alias(token(prec(-1, TAG_REST)), $.jinja_rest),
+      } : {}),
+      ...(COMMENT ? { _comment_expression: $ => seq($._dbt_body, EXPR_CLOSE) } : {}),
       ...(HEADS ? {
         // The heads of four tags, with the expressions of `{{ }}`; any other
         // tag is `jinja_tag`, its content opaque. All are extras.
@@ -617,9 +632,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         jinja_if_tag: $ => seq(tagOpener('if'), $._tag_value, TAG_CLOSE),
         jinja_for_tag: $ => seq(tagOpener('for'), commaSep1($.identifier), 'in', $._tag_value, TAG_CLOSE),
         jinja_do_tag: $ => seq(tagOpener('do'), $._tag_value, TAG_CLOSE),
-        _tag_value: $ => choice(seq($._dbt_value, optional($._tag_rest)), $._tag_rest),
-        _tag_rest: $ => alias(token(prec(-1, TAG_REST)), $.jinja_rest),
-        _comment_expression: $ => seq($._dbt_body, EXPR_CLOSE),
+        _tag_value: $ => choice(seq($._jinja_value, optional($._tag_rest)), $._tag_rest),
       } : {}),
     },
   });
