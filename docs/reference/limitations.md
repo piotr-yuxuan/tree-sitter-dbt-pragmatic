@@ -32,6 +32,15 @@ test whose argument is not a call's, `x | f y`; the inside of a dict
 whose value starts with a `{`. On the 15 pinned projects, rests hold
 3,073 bytes, against 123,704 before the expressions were read.
 
+A `ref` or a `source` that a name qualifies, a package's wrapper,
+`{{ dbt_unit_testing.ref('m') }}`, or `builtins.ref('m')` and
+`builtins.source('s', 't')`, is a `dbt_ref` or a `dbt_source`, as dbt's,
+the name in its field `object`. The node starts at that name and its text
+holds `NAME.`: where the reference's own word starts is its `ref` or
+`source` token, after the `.`. Only a name qualifies: `a.b.ref(…)` and
+`(x).ref(…)` stay macro calls, and `{{ node.ref }}`, with no call, an
+attribute.
+
 ## Tags
 
 A tag is parsed only when the whitelist reads it: `set a[, b] = V`,
@@ -49,3 +58,23 @@ stays loose, since the readings a fragment adds cost files. A body that
 starts like a fragment and turns to prose may fail where loose text would
 not: automate-dv's `shared_helpers.sql`, of the held-out set, sets an
 error message, `Model '{{ model.unique_id }}' does not include …`.
+
+A body there may also be a list of CTEs, as a macro emits for its
+caller's `with`: a `cte_fragment` of `cte` nodes, each after any number
+of `{{ }}`, `{{ 'WITH ' -}} a as (…)` or `{{ log(…) }} a as (…)`. Each
+item holds a CTE, so a body that is a `{{ }}` alone stays that `{{ }}`.
+
+A clause may end after any item of a list, so a block tag may stand
+there, and a `with` that a set block interrupts ends at its `{% set %}`.
+Its CTEs after `{% endset %}` are a `cte_fragment`: CTEs, but the parser
+cannot see that they belong to that `with`.
+
+In a `with` list, a `{{ }}` may stand before a CTE with no comma,
+`a as (…), {{ log(…) }} b as (…)`. What stays as it was:
+
+- a set block right after `with` is an ERROR: no block tag may stand
+  before the list's first item, so the set tag is read over as any tag,
+  and its body as the list;
+- a `{{ }}` after a CTE and before its comma, `a as (…) {{ m() }}, b as
+  (…)`, ends the list, and the later CTEs are loose text; a set block
+  there ends it too, and the later CTEs are a `cte_fragment`.
