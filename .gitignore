@@ -8,3 +8,5 @@
 *.so
 __pycache__/
 .ruff_cache/
+# Plans, untracked.
+/docs/work/
