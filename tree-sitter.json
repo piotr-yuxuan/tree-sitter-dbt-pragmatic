@@ -26,6 +26,30 @@
         "queries/sql/highlights.scm",
         "queries/jinja/highlights.scm"
       ]
+    },
+    {
+      "name": "dbt_pragmatic_plain",
+      "camelcase": "DbtPragmaticPlain",
+      "scope": "source.sql.dbt.plain",
+      "path": "plain",
+      "file-types": [
+        "sql"
+      ],
+      "highlights": [
+        "queries/sql/highlights.scm"
+      ]
+    },
+    {
+      "name": "dbt_pragmatic_snowflake_plain",
+      "camelcase": "DbtPragmaticSnowflakePlain",
+      "scope": "source.sql.dbt.snowflake.plain",
+      "path": "snowflake-plain",
+      "file-types": [
+        "sql"
+      ],
+      "highlights": [
+        "queries/sql/highlights.scm"
+      ]
     }
   ],
   "metadata": {
