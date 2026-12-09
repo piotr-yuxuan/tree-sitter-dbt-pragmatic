@@ -59,6 +59,7 @@ class Row(NamedTuple):
     kind: str
     lines: int
     recovered: int
+    outside: bool
     agrees: bool
     note: str
 
@@ -164,7 +165,8 @@ def measure(item: tuple[Path, str]) -> Row:
         view = else_view.blank(data, else_view.cuts(found_blocks))
         recovered = len(wanted - bad_lines(_parser.parse(view)))
     agrees = outside or not detail
-    return Row(path, projects.kind(path), len(wanted), recovered, agrees, note)
+    kind = projects.kind(path)
+    return Row(path, kind, len(wanted), recovered, outside, agrees, note)
 
 
 def main() -> int:
@@ -175,16 +177,19 @@ def main() -> int:
     items = [(corpus, path) for _, path in projects.files(corpus, tsv)]
     totals = {"model": [0, 0], "macro": [0, 0]}
     agree = True
+    checked = 0
     with ProcessPoolExecutor(WORKERS, initializer=start, initargs=(parser,)) as pool:
         for row in pool.map(measure, items, chunksize=16):
             totals[row.kind][0] += row.lines
             totals[row.kind][1] += row.recovered
             agree &= row.agrees
+            checked += not row.outside
             if row.note:
                 sys.stderr.write(f"{row.path}: {row.note}\n")
     for kind, (lines, recovered) in totals.items():
         sys.stdout.write(f"{kind}s {100 * recovered / max(lines, 1):.1f}\n")
         sys.stderr.write(f"{kind}s: {recovered} of {lines} else lines recovered\n")
+    sys.stderr.write(f"files checked: {checked} of {len(items)}\n")
     sys.stdout.write(f"agree {'yes' if agree else 'no'}\n")
     return 0
 
