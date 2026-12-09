@@ -16,10 +16,10 @@
           pkgs.nodejs
           pkgs.gcc
           pkgs.gnumake
-          pkgs.python3
+          # The bench scripts read trees through py-tree-sitter.
+          (pkgs.python3.withPackages (ps: [ ps.tree-sitter ps.lizard ]))
           pkgs.ast-grep
           pkgs.emacs-nox
-          pkgs.python3Packages.lizard
           pkgs.git
         ];
       };
