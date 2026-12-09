@@ -15,7 +15,7 @@ export TREE_SITTER_LIBDIR := $(CURDIR)/build/lib
 export TREE_SITTER_SEED ?= 1
 LIZARD_DIRS := $(wildcard common bench else-view tests)
 
-.PHONY: generate test fuzz scanner lint check dist bench
+.PHONY: generate test fuzz scanner lint refs check dist bench
 
 generate:
 	@$(TS) --version | grep -qx 'tree-sitter $(TS_VERSION)' \
@@ -35,7 +35,11 @@ scanner: generate
 lint:
 	lizard -C 10 -w $(LIZARD_DIRS)
 
-check: test fuzz scanner lint
+# The references refs.scm finds on test/fixtures/, as the fixtures hold them.
+refs: generate
+	@python3 -I tests/refs.py
+
+check: test fuzz scanner lint refs
 
 VERSION := $(shell python3 -I -c 'import json; print(json.load(open("tree-sitter.json"))["metadata"]["version"])')
 # Per parser, its library and its sources, named in kebab case after its
