@@ -33,8 +33,11 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
   const HEADS = jinja && heads;
   /** RULES on a switch; spread into a choice. */
   const IF = (on, ...rules) => (on ? rules : []);
-  /** RULES of Jinja, none in a plain build; spread into a choice. */
-  const J = (...rules) => IF(jinja, ...rules);
+  /**
+   * The rules of Jinja that RULES returns, none in a plain build, where
+   * they do not exist; spread into a choice.
+   */
+  const J = (rules) => (jinja ? rules() : []);
 
   const ci = (word) =>
     word.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`).replace(/ /g, '\\s+');
@@ -150,8 +153,8 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
 
     extras: $ => [
       /\s/, $.comment,
-      ...J($.templated_comment, $.jinja_tag, ...IF(HEADS, $.jinja_set_tag, $.jinja_if_tag, $.jinja_for_tag, $.jinja_do_tag),
-        $.jinja_comment, $.skipped_branch),
+      ...J(() => [$.templated_comment, $.jinja_tag, ...IF(HEADS, $.jinja_set_tag, $.jinja_if_tag, $.jinja_for_tag, $.jinja_do_tag),
+        $.jinja_comment, $.skipped_branch]),
     ],
 
     // Declared by hand, each for a reason (decision 18 of plan 019).
@@ -161,20 +164,16 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       // `left join` and `left(…)`: a join's keyword or a loose term.
       [$.join_clause, $._token_term],
       // `{{ m() }}` standing for a clause, or a term of loose text.
-      ...J([$._jinja_unit, $._token_term]),
+      ...J(() => [[$._jinja_unit, $._token_term]]),
       // `x from y` inside a call: `trim(both from x)`, `extract`-like.
       [$._argument],
       [$.set_operation, $._token_term],
       // Lists whose commas a hidden tag may hold: leading, trailing, doubled.
-      [$._cte_list],
-      [$._select_list],
-      [$._relation_list],
-      [$._expression_list],
-      [$._order_list],
+      ...J(() => [[$._cte_list], [$._select_list], [$._relation_list], [$._expression_list], [$._order_list]]),
       // A command's keyword, or a loose word: `set` after Snowflake's scripting.
       [$.command, $._token_term],
       // `case x {{ cases }} end`: the case's value, or a `{{ }}` among its whens.
-      [$._operand, $.case_expression],
+      ...J(() => [[$._operand, $.case_expression]]),
       [$._flat_group, $._token_term],
     ],
 
@@ -184,7 +183,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       _content: $ => choice(seq(alias($._bare, $.loose), repeat($._unit)), repeat1($._unit)),
       _unit: $ => choice(
         $._clause,
-        seq(choice(';', ...J($._jinja_unit, $.jinja_block_tag)), optional(alias($._bare, $.loose))),
+        seq(jinja ? choice(';', $._jinja_unit, $.jinja_block_tag) : ';', optional(alias($._bare, $.loose))),
       ),
       // A `{{ macro() }}` that stands for a clause or a statement.
       // `{% raw %}…{% endraw %}` renders its text as it stands: a unit too, and
@@ -255,7 +254,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         choice($.column_reference, seq('(', $._select_list, ')')),
       )),
       alias: $ => prec.right(seq(optional(kw('as')), $._alias_name)),
-      _alias_name: $ => choice($.identifier, $.quoted_identifier, ...J($.jinja_expression, $.templated_name)),
+      _alias_name: $ => choice($.identifier, $.quoted_identifier, ...J(() => [$.jinja_expression, $.templated_name])),
       relation: $ => prec.right(seq(
         optional(kw('lateral')),
         choice(
@@ -290,7 +289,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       // Lower than a star alone: where an alias or a modifier may follow the
       // star, it is the star's.
       _star_item: $ => prec(-1, field('value', alias('*', $.column_reference))),
-      ...list('cte_list', $ => choice($.cte, ...J($.jinja_expression))),
+      ...list('cte_list', $ => choice($.cte, ...J(() => [$.jinja_expression]))),
       ...list('relation_list', $ => $.relation),
       ...list('expression_list', $ => $._argument),
       ...list('order_list', $ => $.order_item),
@@ -301,7 +300,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         $.binary_expression, $.unary_expression, $.is_expression,
         $.between_expression, $.in_expression, $.like_expression,
         $.cast_expression, $.subscript_expression, $.json_access,
-        ...J($.templated_expression), $._primary, $.field_access,
+        ...J(() => [$.templated_expression]), $._primary, $.field_access,
       ),
       // Jinja beside an operand, where it renders an operator, a comma or a
       // parenthesis: `{{ col }} > {{ "=" if inclusive }} {{ min }}`.
@@ -337,7 +336,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       )),
       in_expression: $ => prec.left(SQL.compare, seq(
         field('value', $._expression), optional(kw('not')), kw('in'),
-        field('list', choice($.parenthesized_expression, $.subquery, ...J($.jinja_expression))),
+        field('list', choice($.parenthesized_expression, $.subquery, ...J(() => [$.jinja_expression]))),
       )),
       like_expression: $ => prec.left(SQL.compare, seq(
         field('value', $._expression), optional(kw('not')),
@@ -382,14 +381,14 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         $.exists_expression, $.list_literal, $.struct_literal,
         $.interval_expression, $.typed_literal,
         // `{{ f() }} over (…)`, a window over what Jinja renders; `${{ i }}`.
-        ...J($.jinja_expression, alias($._jinja_window, $.function_call), alias($._templated_parameter, $.parameter)),
+        ...J(() => [$.jinja_expression, alias($._jinja_window, $.function_call), alias($._templated_parameter, $.parameter)]),
       ),
       column_reference: $ => choice(
         $._simple_name,
         seq($._name_part, repeat1(seq('.', choice($._name_part, '*')))),
       ),
-      _name_part: $ => choice($._simple_name, ...J($.jinja_expression)),
-      _simple_name: $ => choice($.identifier, $.quoted_identifier, ...J($.templated_name)),
+      _name_part: $ => choice($._simple_name, ...J(() => [$.jinja_expression])),
+      _simple_name: $ => choice($.identifier, $.quoted_identifier, ...J(() => [$.templated_name])),
       // A name that Jinja completes, with no space between: `col_{{ i }}`.
       // Words and expressions alternate: tree-sitter takes a token right after
       // a tag, an extra, as immediate, and `x {% if %}union` is no name.
@@ -433,7 +432,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       extract_expression: $ => seq(kw('extract'), '(', field('field', $.identifier), kw('from'), field('value', $._expression), ')'),
       over_clause: $ => seq(kw('over'), choice($.identifier, seq('(', optional($._window_body), ')'))),
       _window_body: $ => choice(
-        seq(field('base', choice($.identifier, ...J($.jinja_expression))), optional($.partition_by_clause), optional($.order_by_clause), optional($.window_frame)),
+        seq(field('base', choice($.identifier, ...J(() => [$.jinja_expression]))), optional($.partition_by_clause), optional($.order_by_clause), optional($.window_frame)),
         seq($.partition_by_clause, optional($.order_by_clause), optional($.window_frame)),
         seq($.order_by_clause, optional($.window_frame)),
         $.window_frame,
@@ -449,7 +448,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
 
       case_expression: $ => seq(
         kw('case'), optional(field('value', $._expression)),
-        repeat1(choice($.when_clause, ...J($.jinja_expression))),
+        repeat1(choice($.when_clause, ...J(() => [$.jinja_expression]))),
         optional(seq(kw('else'), field('else', $._expression))),
         kw('end'),
       ),
@@ -461,7 +460,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       list_literal: $ => seq('[', optional($._expression_list), ']'),
       struct_literal: $ => choice(
         seq('{', optional(seq(commaSep1($.struct_entry), optional(','))), '}'),
-        ...J(seq('{', $.jinja_expression, '}')),
+        ...J(() => [seq('{', $.jinja_expression, '}')]),
       ),
       ...(jinja ? {
         _jinja_window: $ => prec(SQL.call, seq(field('function', $.jinja_expression), field('window', $.over_clause))),
@@ -469,7 +468,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       } : {}),
       struct_entry: $ => seq(field('key', choice($.identifier, $.string)), ':', field('value', $._expression)),
       interval_expression: $ => prec.right(seq(
-        kw('interval'), choice($.string, $.number, ...J($.jinja_expression)),
+        kw('interval'), choice($.string, $.number, ...J(() => [$.jinja_expression])),
         // `day`, or a range of units, `day to minute`.
         optional(seq(field('unit', $.identifier), optional(seq(kw('to'), field('unit', $.identifier))))),
       )),
@@ -491,7 +490,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         $.identifier, $.quoted_identifier, $.parameter, $.string,
         $.dollar_string, $.number, $.operator, ...OPERATORS, '.',
         ...LOOSE_KEYWORDS.map(kw), alias($._keyword_call, $.function_call),
-        ...J(prec.dynamic(-1, $.jinja_expression), alias($._templated_parameter, $.parameter)),
+        ...J(() => [prec.dynamic(-1, $.jinja_expression), alias($._templated_parameter, $.parameter)]),
       ),
       // The calls whose arguments hold `from`, a call in loose text too, where
       // `(… from …)` would otherwise read as a from clause:
@@ -511,16 +510,16 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
 
       identifier: _ => /[\p{L}_][\p{L}\p{N}_$]*/,
       quoted_identifier: $ => choice(
-        seq('"', repeat(choice($._quoted_text, '{', ...J($.jinja_expression))), '"'),
-        seq('`', repeat(choice($._backticked_text, '{', ...J($.jinja_expression))), '`'),
+        seq('"', repeat(choice($._quoted_text, '{', ...J(() => [$.jinja_expression]))), '"'),
+        seq('`', repeat(choice($._backticked_text, '{', ...J(() => [$.jinja_expression]))), '`'),
       ),
       _quoted_text: _ => token.immediate(/([^"{]|"")+/),
       _backticked_text: _ => token.immediate(/([^`{]|``)+/),
-      string: $ => seq("'", repeat(choice($._string_text, ...J($.jinja_expression, $.jinja_raw))), "'"),
+      string: $ => seq("'", repeat(choice($._string_text, ...J(() => [$.jinja_expression, $.jinja_raw]))), "'"),
       // `$$…$$` or `$tag$…$tag$`, and the `{{ }}` it holds.
-      dollar_string: $ => choice($._dollar_string, ...J(seq(
+      dollar_string: $ => choice($._dollar_string, ...J(() => [seq(
         $._dollar_head, $.jinja_expression, repeat(seq($._dollar_middle, $.jinja_expression)), $._dollar_tail,
-      ))),
+      )])),
       parameter: _ => /\$[\p{L}\p{N}_]+/,
       number: _ => /\d[\d_]*(\.\d*)?([eE][-+]?\d+)?|\.\d+([eE][-+]?\d+)?/,
       operator: _ => /[-+*\/%<>=!~^&|#@?:]+/,
