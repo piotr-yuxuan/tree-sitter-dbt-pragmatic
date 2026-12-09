@@ -140,6 +140,17 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
 
   const clause = (lead, structure) => prec.right(seq(lead, structure));
 
+  /**
+   * dbt's WORD called, `ref(…)`, or a package's or `builtins`' that
+   * resolves to it, `NAME.ref(…)`. The qualified form outranks an
+   * attribute's call by dynamic precedence: a static one would shift the
+   * `.` after every name, and `{{ name.attr }}` would be lost.
+   */
+  const qualified = ($, word) => choice(
+    seq(word, $.jinja_arguments),
+    prec.dynamic(1, seq(field('object', $.identifier), '.', word, $.jinja_arguments)),
+  );
+
   return grammar({
     name: `dbt_pragmatic${SNOWFLAKE ? '_snowflake' : ''}${jinja ? '' : '_plain'}`,
 
@@ -173,6 +184,12 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       [$.set_operation, $._token_term],
       // Lists whose commas a hidden tag may hold: leading, trailing, doubled.
       ...J(() => [[$._cte_list], [$._select_list], [$._relation_list], [$._expression_list], [$._order_list]]),
+      // A `{{ }}` in a with list: an item alone, or before a CTE, which the
+      // token after the `{{ }}`s decides.
+      ...J(() => [[$._cte_list, $._cte_item]]),
+      // `pkg.ref(…)`: dbt's ref, or a call of an attribute; the qualified
+      // form's dynamic precedence decides.
+      ...J(() => [[$._dbt_value, $.dbt_ref, $.dbt_source]]),
       // A command's keyword, or a loose word: `set` after Snowflake's scripting.
       [$.command, $._token_term],
       // `case x {{ cases }} end`: the case's value, or a `{{ }}` among its whens.
@@ -199,6 +216,19 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         // A `{{ }}` after an item: a unit, a value, or a loose term.
         [$._jinja_unit, $._operand, $._token_term], [$._jinja_unit, $._name_part, $._token_term],
         [$._jinja_unit, $.struct_literal, $._token_term],
+        // A block's body read as a list of CTEs too: a leading comma,
+        [$._bare, $._cte_fragment, $._fragment],
+        // a name before `(`, a CTE's with its columns, a call's or a loose term's,
+        [$._alias_name, $._simple_name, $._token_term],
+        // a name before `as (`, a CTE's or a loose term's before a group,
+        [$._alias_name, $._token_term],
+        // a `{{ }}` before a name, before a CTE, a select item's `{{ x }} a`
+        // or loose terms,
+        [$._cte_fragment, $.templated_expression, $._token_term],
+        // and before another `{{ }}`, an operand too,
+        [$._cte_fragment, $.templated_expression, $._operand, $._token_term],
+        // and a comma that ends the list or goes before an item.
+        [$._cte_fragment],
       ]),
     ],
 
@@ -209,7 +239,8 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       _unit: $ => choice(
         $._clause,
         seq(jinja ? choice(';', $._jinja_unit) : ';', optional(alias($._bare, $.loose))),
-        // A macro's or a set block's body may be a select list's fragment.
+        // A macro's or a set block's body may be a select list's fragment,
+        // or a list of CTEs.
         ...J(() => [seq($.jinja_block_tag, optional($._outside))]),
       ),
       // A `{{ macro() }}` that stands for a clause or a statement.
@@ -223,9 +254,16 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       _bare: $ => prec.dynamic(-3, prec.right(repeat1(choice($._term, ',')))),
       ...(jinja ? {
         // What a block tag's body may begin with: a select list's fragment,
-        // as a macro renders one, `cast(null as text) as a, b`, else loose
-        // text. Only there: elsewhere the readings it adds cost files.
-        _outside: $ => choice(alias($._bare, $.loose), alias($._fragment, $.select_fragment)),
+        // as a macro renders one, `cast(null as text) as a, b`, a list of
+        // CTEs for a `with` elsewhere, else loose text. Only there: elsewhere
+        // the readings they add cost files.
+        _outside: $ => choice(
+          alias($._bare, $.loose), alias($._fragment, $.select_fragment), alias($._cte_fragment, $.cte_fragment),
+        ),
+        // Each item holds a CTE, so that a `{{ }}` alone stays a unit. The
+        // `{{ }}`s before it, `{{ 'WITH ' -}} a as (…)`, rank as a select
+        // fragment's `{{ x }} a` does: lower, the CTE would lose silently.
+        ...list('cte_fragment', $ => seq(repeat(prec(SQL.other, $.jinja_expression)), $.cte)),
         _fragment: $ => seq(
           optional($._select_list_sep), $._fragment_item,
           repeat(seq($._select_list_sep, $._fragment_item)), optional($._select_list_sep),
@@ -345,7 +383,10 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       // Lower than a star alone: where an alias or a modifier may follow the
       // star, it is the star's.
       _star_item: $ => prec(-1, field('value', alias('*', $.column_reference))),
-      ...list('cte_list', $ => choice($.cte, ...J(() => [$.jinja_expression]))),
+      ...list('cte_list', $ => choice($._cte_item, ...J(() => [$.jinja_expression]))),
+      // A CTE after `{{ }}`s with no comma, `{{ log(…) }} b as (…)`: the
+      // `{{ }}`s are the list's, and the CTE's name is the next token's.
+      _cte_item: $ => seq(...J(() => [repeat($.jinja_expression)]), $.cte),
       ...list('relation_list', $ => $.relation),
       ...list('expression_list', $ => $._argument),
       ...list('order_list', $ => $.order_item),
@@ -610,8 +651,8 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
           // dbt's names are variables too, in macros: `{{ source }}`, `config.get(…)`.
           ...['ref', 'source', 'config', 'var', 'env_var', 'is_incremental'].map((name) => alias(name, $.identifier)),
         ),
-        dbt_ref: $ => seq('ref', $.jinja_arguments),
-        dbt_source: $ => seq('source', $.jinja_arguments),
+        dbt_ref: $ => qualified($, 'ref'),
+        dbt_source: $ => qualified($, 'source'),
         dbt_config: $ => seq('config', $.jinja_arguments),
         dbt_var: $ => seq('var', $.jinja_arguments),
         dbt_env_var: $ => seq('env_var', $.jinja_arguments),
@@ -622,7 +663,10 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
           field('function', choice($.identifier, $.jinja_attribute, $.macro_call)),
           $.jinja_arguments,
         )),
-        jinja_attribute: $ => prec(2, seq(field('object', $._dbt_value), '.', field('attribute', $.identifier))),
+        // `{{ node.ref }}`: an attribute may be named `ref` or `source`.
+        jinja_attribute: $ => prec(2, seq(field('object', $._dbt_value), '.', field('attribute', choice(
+          $.identifier, alias('ref', $.identifier), alias('source', $.identifier),
+        )))),
         jinja_subscript: $ => prec(2, seq(field('object', $._dbt_value), '[', field('index', $._jinja_item), ']')),
         // A parenthesized value, or a tuple.
         jinja_parenthesized: $ => seq('(', commaSep1($._jinja_item), optional(','), ')'),
