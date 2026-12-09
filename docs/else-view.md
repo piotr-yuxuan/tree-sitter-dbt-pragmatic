@@ -77,3 +77,40 @@ rather than ranges, ast-grep among them. It differs from the included
 ranges only where two tokens meet across a cut:
 `col{% if x %}_a{% else %}_b{% endif %}` renders `col_b`, one word, in the
 included ranges, but blanks to `col`, spaces, then `_b`, two words.
+
+## The benchmark
+
+`bench/else-view [PARSER [TSV [DIR]]]` prints `models P`, `macros P` and
+`agree yes` or `agree no`, PARSER being `standard` by default.
+
+### Recovered `else` lines
+
+Counted as spike 5's `branches.py count` counted them, so that the figures
+compare. The *regions* are those the scanner skips: from a block's first
+`elif` or `else` tag, or from a loop's separator block's opening tag
+(`{% if not loop.last %}` or `{% if not loop.first %}`, skipped whole), to
+the block's end; outermost only. In a region, a branch runs from its tag's
+line to the next tag's line, a line shared by two branches being the
+first's. The `else` lines are the lines of `else` branches. The parser
+reads the blanked view; an `else` line is recovered when no ERROR, MISSING
+or stray loose node covers it, stray as `bench/run` counts it: an outermost
+`loose` node not a command's or a set operation's. P is the percentage of
+the `else` lines recovered, for models and for macros. The plan wants at
+least 89 and 76: spike 5 measured 89.7 and 76.9 on the same corpus.
+
+### Agreement with the first parse
+
+The regions, computed from the else view's tags, and the tags outside them,
+are compared with the first parse of the original file, both ways: each
+region is the range of a `skipped_branch` node and each such node's range a
+region; each tag outside the regions is the range of a tag node
+(`jinja_tag`, `jinja_block_tag` or a head's tag) and each such node's range
+one of these tags. A file agrees when both hold.
+
+A file is *outside the check* when the else view reads its tags otherwise
+than the scanner's rules alone would, `{%` up to the first `%}`, with no
+string, comment or `raw` known: there the two may differ by design.
+`agree yes` means that every file inside the check agrees. A tag in a SQL
+comment or a dollar-quoted string stays inside the check: Jinja renders it,
+the first parse misses it, and the check reports it. The files outside the
+check, and those that disagree, are listed on stderr.
