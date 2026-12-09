@@ -17,9 +17,15 @@ changes a tree. At most four test workers, and one test suite at a time.
 
 ```
 common/grammar.js     the grammar, a function of the options family, jinja and heads
-common/scanner.h      the external scanner, included by each parser's src/scanner.c
-standard/ snowflake/  one folder per parser: grammar.js passes the options; test/ links the cases it runs
-test/corpus/          the cases, shared: sql, dbt-layer, and one file per family or feature
+common/scanner.h      the external scanner, included by each parser's src/scanner.c with its switches
+standard/ snowflake/  the Jinja parsers; plain/ snowflake-plain/ the plain ones, for compiled SQL
+                      each: grammar.js passes the options; test/ links the cases it runs; tree-sitter.json
+test/corpus/          the cases, shared; test/highlight/ the highlight tests; test/fixtures/ dbt-mode's shop
+queries/              highlights by nvim-treesitter's names: sql/ for every parser, jinja/ adds Jinja's and refs.scm
+bench/                the benchmark on the pinned corpus: run, compare, baseline/, gates, refs, edits, ...
+else-view/            the else view, a second parse of else branches (docs/else-view.md)
+tests/                Emacs's and ast-grep's loading tests, refs.scm on the fixtures
+docs/                 how-to, reference and explanation
 tree-sitter.json      the parsers, their names and the version
 flake.nix             the development shell: tree-sitter 0.27.1, Node, a C compiler, Python, ast-grep, Emacs, lizard
 ```
