@@ -93,7 +93,8 @@ compare. The *regions* are those the scanner skips: from a block's first
 (`{% if not loop.last %}` or `{% if not loop.first %}`, skipped whole), to
 the block's end; outermost only. In a region, a branch runs from its tag's
 line to the next tag's line, a line shared by two branches being the
-first's. The `else` lines are the lines of `else` branches. The parser
+first's; lines are counted by `\n` alone, as tree-sitter's rows are,
+where spike 5 also counted a lone `\r`. The `else` lines are the lines of `else` branches. The parser
 reads the blanked view; an `else` line is recovered when no ERROR, MISSING
 or stray loose node covers it, stray as `bench/run` counts it: an outermost
 `loose` node not a command's or a set operation's. P is the percentage of
@@ -115,4 +116,5 @@ string, comment or `raw` known: there the two may differ by design.
 `agree yes` means that every file inside the check agrees. A tag in a SQL
 comment or a dollar-quoted string stays inside the check: Jinja renders it,
 the first parse misses it, and the check reports it. The files outside the
-check, and those that disagree, are listed on stderr.
+check, and those that disagree, are listed on stderr, with the number of
+files checked.
