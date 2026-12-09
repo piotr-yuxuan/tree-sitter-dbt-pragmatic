@@ -15,27 +15,22 @@
  *   only (backslash escapes, `//` comments);
  * - jinja: false for the plain builds, where `{{`, `{%` and `{#` are SQL;
  * - heads: the heads of `{% set %}`, `{% if %}`, `{% for %}` and `{% do %}`
- *   parsed, and `{{ }}` inside a `--` comment; all still extras. True is
- *   its three parts, PARTS; bench/slot-fall builds them one by one, passing
- *   a list of them.
+ *   parsed where the scanner's whitelist reads them; still extras.
+ *
+ * The external scanner, common/scanner.h, owns what regular expressions
+ * cannot hold: tags read whole and classified, `{% raw %}`, comments and
+ * `$tag$` strings with the `{{ }}` they hold, a string's text.
  */
-
-// The parts of `heads`: the comment rule, `jinja_tag` as a sequence, the
-// heads' rules.
-const PARTS = ['comment', 'tag-sequence', 'heads'];
 
 /** The grammar of the parser that OPTIONS describe. */
 module.exports = function dbtPragmatic({ family, jinja, heads }) {
-  const parts = heads === true ? PARTS : heads === false ? [] : heads;
   const valid = ['standard', 'snowflake'].includes(family) && typeof jinja === 'boolean'
-    && Array.isArray(parts) && parts.every((part) => PARTS.includes(part));
+    && typeof heads === 'boolean';
   if (!valid) {
     throw new Error(`dbt_pragmatic: bad options ${JSON.stringify({ family, jinja, heads })}`);
   }
   const SNOWFLAKE = family === 'snowflake';
-  const COMMENT = jinja && parts.includes('comment');
-  const TAG_SEQUENCE = jinja && parts.includes('tag-sequence');
-  const HEADS = jinja && parts.includes('heads');
+  const HEADS = jinja && heads;
   /** RULES on a switch; spread into a choice. */
   const IF = (on, ...rules) => (on ? rules : []);
   /** RULES of Jinja, none in a plain build; spread into a choice. */
@@ -117,9 +112,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
   const GROUP4 = group(String.raw`${ATOM}|,|${GROUP3}`);
   const ARGUMENT_REST = new RegExp(solid(String.raw`[^\s,()\[\]{}'"]|${JSTRING}|${GROUP4}`));
   const EXPR_OPEN = /\{\{[-+]?/;
-  const TAG_OPEN = alias(/\{%[-+]?/, '{%');
   const TAG_CLOSE = alias(/[-+]?%\}/, '%}');
-  const tagOpener = (word) => alias(token(seq(/\{%[-+]?/, /\s*/, word, /\s/)), `{% ${word}`);
   // The opaque rest of a tag: anything up to `%}`.
   const TAG_REST = new RegExp(solid(String.raw`[^\s%'"]|%[^\s}]|%\s+[^\s}]|${JSTRING}`));
   const EXPR_CLOSE = alias(/[-+]?\}\}/, '}}');
@@ -146,11 +139,19 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
 
     word: $ => $.identifier,
 
-    externals: $ => [$.skipped_branch, $.jinja_block_tag],
+    // In the order of common/scanner.h's TokenType.
+    externals: $ => [
+      $.skipped_branch, $.jinja_block_tag, $.jinja_tag,
+      $._set_open, $._if_open, $._for_open, $._do_open, $.jinja_raw,
+      $.comment, $._comment_head, $._comment_middle, $._comment_tail,
+      $._dollar_string, $._dollar_head, $._dollar_middle, $._dollar_tail,
+      $._string_text, $._unclosed,
+    ],
 
     extras: $ => [
       /\s/, $.comment,
-      ...J($.jinja_tag, ...IF(HEADS, $.jinja_set_tag, $.jinja_if_tag, $.jinja_for_tag, $.jinja_do_tag), $.jinja_comment, $.skipped_branch),
+      ...J($.templated_comment, $.jinja_tag, ...IF(HEADS, $.jinja_set_tag, $.jinja_if_tag, $.jinja_for_tag, $.jinja_do_tag),
+        $.jinja_comment, $.skipped_branch),
     ],
 
     // Declared by hand, each for a reason (decision 18 of plan 019).
@@ -186,7 +187,13 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         seq(choice(';', ...J($._jinja_unit, $.jinja_block_tag)), optional(alias($._bare, $.loose))),
       ),
       // A `{{ macro() }}` that stands for a clause or a statement.
-      ...(jinja ? { _jinja_unit: $ => prec.dynamic(-2, $.jinja_expression) } : {}),
+      // `{% raw %}…{% endraw %}` renders its text as it stands: a unit too, and
+      // a string's part; elsewhere `{% raw %}` is an opaque tag, the text after
+      // it read as SQL and Jinja (codegen's tests render `{{ source() }}`).
+      // Tree-sitter compares the dynamic precedence of versions as they go,
+      // before loose text has paid its own: a `{{ }}` in loose text pays
+      // what a unit does, or a run of units would be dropped for loose text.
+      ...(jinja ? { _jinja_unit: $ => prec.dynamic(-1, choice($.jinja_expression, $.jinja_raw)) } : {}),
       _bare: $ => prec.dynamic(-3, prec.right(repeat1(choice($._term, ',')))),
 
       // Clauses
@@ -484,7 +491,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         $.identifier, $.quoted_identifier, $.parameter, $.string,
         $.dollar_string, $.number, $.operator, ...OPERATORS, '.',
         ...LOOSE_KEYWORDS.map(kw), alias($._keyword_call, $.function_call),
-        ...J($.jinja_expression, alias($._templated_parameter, $.parameter)),
+        ...J(prec.dynamic(-1, $.jinja_expression), alias($._templated_parameter, $.parameter)),
       ),
       // The calls whose arguments hold `from`, a call in loose text too, where
       // `(… from …)` would otherwise read as a from clause:
@@ -509,36 +516,30 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       ),
       _quoted_text: _ => token.immediate(/([^"{]|"")+/),
       _backticked_text: _ => token.immediate(/([^`{]|``)+/),
-      string: $ => seq("'", repeat(choice($._string_text, '{', ...J($.jinja_expression))), "'"),
-      _string_text: _ => token.immediate(SNOWFLAKE ? /([^'{\\]|\\(.|\n)|'')+/ : /([^'{]|'')+/),
-      dollar_string: _ => /\$\$([^$]|\$[^$])*\$\$/,
+      string: $ => seq("'", repeat(choice($._string_text, ...J($.jinja_expression, $.jinja_raw))), "'"),
+      // `$$…$$` or `$tag$…$tag$`, and the `{{ }}` it holds.
+      dollar_string: $ => choice($._dollar_string, ...J(seq(
+        $._dollar_head, $.jinja_expression, repeat(seq($._dollar_middle, $.jinja_expression)), $._dollar_tail,
+      ))),
       parameter: _ => /\$[\p{L}\p{N}_]+/,
       number: _ => /\d[\d_]*(\.\d*)?([eE][-+]?\d+)?|\.\d+([eE][-+]?\d+)?/,
       operator: _ => /[-+*\/%<>=!~^&|#@?:]+/,
-      comment: $ => (COMMENT
-        // `-- depends_on: {{ ref('x') }}`: dbt reads the `{{ }}` of a comment.
-        ? choice(
-          token(choice(/\/\*[^*]*\*+([^\/*][^*]*\*+)*\//, ...IF(SNOWFLAKE, /\/\/[^\n]*/))),
-          // An extra must end unambiguously, and a newline cannot end it:
-          // tree-sitter would skip the newline as white space and read on. So
-          // this one ends on its `}}`; `--`, the text and `{{` are one token,
-          // which outranks a plain comment however long.
-          seq(
-            alias(token(prec(2, seq(/--[^\n{]*/, EXPR_OPEN))), '-- {{'),
-            alias($._comment_expression, $.jinja_expression),
-          ),
-          token(/--[^\n]*/),
-        )
-        // A line comment ends before its trailing white space.
-        : token(choice(/--([^\n]*[^\s])?/, /\/\*[^*]*\*+([^\/*][^*]*\*+)*\//, ...IF(SNOWFLAKE, /\/\/([^\n]*[^\s])?/)))),
+      // `-- depends_on: {{ ref('x') }}`: dbt reads the `{{ }}` of a comment.
+      // A comment is the scanner's token: `--`, a block, Snowflake's `//`.
+      // One that holds a `{{ }}`, `-- depends_on: {{ ref('x') }}`, is a
+      // `templated_comment`, its `{{ }}` parsed: an extra of its own, since a
+      // rule's extra that may be one token, a comment, misleads error
+      // recovery (plan 019, step 7).
+      ...(jinja ? {
+        templated_comment: $ => seq(
+          $._comment_head, $.jinja_expression, repeat(seq($._comment_middle, $.jinja_expression)), $._comment_tail,
+        ),
+      } : {}),
 
       // Jinja: tags and comments, extras; expressions, dbt's grammar.
 
       ...(jinja ? {
         jinja_comment: _ => /\{#([^#]|#+[^#}])*#+\}/,
-        jinja_tag: $ => (TAG_SEQUENCE
-          ? seq(TAG_OPEN, optional($._tag_rest), TAG_CLOSE)
-          : new RegExp(String.raw`\{%([^%'"]|%+[^%}]|${JSTRING})*%+\}`)),
         jinja_expression: $ => seq(alias(EXPR_OPEN, '{{'), $._dbt_body, EXPR_CLOSE),
         _immediate_expression: $ => seq(alias(token.immediate(prec(1, EXPR_OPEN)), '{{'), $._dbt_body, EXPR_CLOSE),
         _dbt_body: $ => choice(seq($._jinja_value, optional($.jinja_rest)), $.jinja_rest),
@@ -606,7 +607,9 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
           optional(seq('else', field('alternative', $._jinja_value))),
         )),
 
-        jinja_arguments: $ => seq('(', optional(seq(commaSep1($._jinja_argument), optional(','))), ')'),
+        // A half-typed call, `{{ f( }}`, ends at the `}}`: the scanner's
+        // `_unclosed`, of no width, stands for its `)`.
+        jinja_arguments: $ => seq('(', optional(seq(commaSep1($._jinja_argument), optional(','))), choice(')', $._unclosed)),
         _jinja_argument: $ => choice($._jinja_item, $.jinja_keyword_argument),
         jinja_keyword_argument: $ => seq(field('name', $.identifier), '=', field('value', $._jinja_item)),
         // A value, or what follows it unparsed: `a | lower`, `"x" ~ y`.
@@ -618,21 +621,17 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         jinja_string: _ => token(new RegExp(JSTRING)),
       } : {}),
 
-      ...(TAG_SEQUENCE || HEADS ? {
-        _tag_rest: $ => alias(token(prec(-1, TAG_REST)), $.jinja_rest),
-      } : {}),
-      ...(COMMENT ? { _comment_expression: $ => seq($._dbt_body, EXPR_CLOSE) } : {}),
       ...(HEADS ? {
-        // The heads of four tags, with the expressions of `{{ }}`; any other
-        // tag is `jinja_tag`, its content opaque. All are extras.
-        // `{% if` as one token: were `if` a keyword after `{%`, the lexer would
-        // read `endif` as a word where only the four keywords are valid.
-        jinja_set_tag: $ => seq(tagOpener('set'), commaSep1(choice($.identifier, $.jinja_attribute)),
-          optional(seq('=', $._tag_value)), TAG_CLOSE),
-        jinja_if_tag: $ => seq(tagOpener('if'), $._tag_value, TAG_CLOSE),
-        jinja_for_tag: $ => seq(tagOpener('for'), commaSep1($.identifier), 'in', $._tag_value, TAG_CLOSE),
-        jinja_do_tag: $ => seq(tagOpener('do'), $._tag_value, TAG_CLOSE),
+        // The heads of four tags, with the expressions of `{{ }}`, where the
+        // scanner's whitelist (decision 11 of plan 019) opens them; any other
+        // tag is an opaque `jinja_tag`. All are extras.
+        jinja_set_tag: $ => seq(alias($._set_open, '{% set'), commaSep1($.identifier),
+          '=', $._tag_value, TAG_CLOSE),
+        jinja_if_tag: $ => seq(alias($._if_open, '{% if'), $._tag_value, TAG_CLOSE),
+        jinja_for_tag: $ => seq(alias($._for_open, '{% for'), commaSep1($.identifier), 'in', $._tag_value, TAG_CLOSE),
+        jinja_do_tag: $ => seq(alias($._do_open, '{% do'), $._tag_value, TAG_CLOSE),
         _tag_value: $ => choice(seq($._jinja_value, optional($._tag_rest)), $._tag_rest),
+        _tag_rest: $ => alias(token(prec(-1, TAG_REST)), $.jinja_rest),
       } : {}),
     },
   });

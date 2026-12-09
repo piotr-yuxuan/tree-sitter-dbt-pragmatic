@@ -18,7 +18,6 @@ first parse. On stderr: the lines counted, and the files outside the check
 or disagreeing.
 """
 
-import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from itertools import pairwise
@@ -41,8 +40,6 @@ NODE_KINDS = {"skipped_branch": "region"} | dict.fromkeys(
      "jinja_for_tag", "jinja_do_tag"], "tag")
 # The heads of a loop's separator block, which the scanner skips whole.
 SEPARATORS = {b"not loop.last", b"not loop.first"}
-# A tag by the scanner's rules alone.
-SCANNER_TAG = re.compile(rb"\{%.*?%\}", re.DOTALL)
 # What a file's region is: where the scanner's skipping starts, and its block.
 Region = tuple[int, else_view.Block]
 _parser: tree_sitter.Parser | None = None
@@ -127,7 +124,7 @@ def bad_lines(tree: tree_sitter.Tree) -> set[int]:
 
 
 def disagreement(found: list[else_view.Tag], skipped: list[Region],
-                 tree: tree_sitter.Tree) -> str:
+                 tree: tree_sitter.Tree, data: bytes) -> str:
     """Return how the regions and tags differ from TREE's nodes; empty if not."""
     region_ranges = [(first, block.end) for first, block in skipped]
     view = dict.fromkeys(region_ranges, "region")
@@ -139,6 +136,10 @@ def disagreement(found: list[else_view.Tag], skipped: list[Region],
         kind = NODE_KINDS.get(node.type)
         if kind:
             parse[node.start_byte, node.end_byte] = kind
+        elif node.type == "jinja_raw" and not node.is_missing:  # its two tags
+            text = data[node.start_byte:node.end_byte]
+            parse[node.start_byte, node.start_byte + text.index(b"%}") + 2] = "tag"
+            parse[node.start_byte + text.rindex(b"{%"), node.end_byte] = "tag"
     if view == parse:
         return ""
     view_only = sorted(view.items() - parse.items())[:3]
@@ -153,9 +154,9 @@ def measure(item: tuple[Path, str]) -> Row:
     found = else_view.tags(data)
     found_blocks = else_view.blocks(found, len(data))
     skipped = regions(found_blocks)
-    plain = {(tag.start(), tag.end()) for tag in SCANNER_TAG.finditer(data)}
-    outside = plain != {(tag.start, tag.end) for tag in found}
-    detail = disagreement(found, skipped, _parser.parse(data))
+    tree = _parser.parse(data)
+    outside = tree.root_node.has_error
+    detail = disagreement(found, skipped, tree, data)
     note = f"disagrees: {detail}" if detail else ""
     if outside:
         note = f"outside the check, {note or 'agrees'}"

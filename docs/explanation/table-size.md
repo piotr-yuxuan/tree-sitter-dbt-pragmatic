@@ -4,7 +4,10 @@ Spike 5 found that parsing the heads of four tags cut the parse actions'
 slots, from spike 4's 6,975 to 5,240, while the states grew, and could not
 say why. Plan 019 measured it again on the port (step 6): `bench/slot-fall`
 builds the standard parser with the three parts of `heads` alone, in pairs
-and together, and writes their slots to `bench/slot-fall.tsv`.
+and together, and writes their slots to `bench/slot-fall.tsv`. Step 7 then
+gave the scanner the tags and the comments, so these parts no longer exist
+apart; `bench/slot-fall` at the commit "Measure the slot fall, part by
+part" reproduces the table.
 
 ## What falls
 

@@ -108,12 +108,12 @@ are compared with the first parse of the original file, both ways: each
 region is the range of a `skipped_branch` node and each such node's range a
 region; each tag outside the regions is the range of a tag node
 (`jinja_tag`, `jinja_block_tag` or a head's tag) and each such node's range
-one of these tags. A file agrees when both hold.
+one of these tags; a `jinja_raw` node counts as its two tags, `{% raw %}`
+and `{% endraw %}`. A file agrees when both hold.
 
-A file is *outside the check* when the else view reads its tags otherwise
-than the scanner's rules alone would, `{%` up to the first `%}`, with no
-string, comment or `raw` known: there the two may differ by design.
-`agree yes` means that every file inside the check agrees. A tag in a SQL
+A file is *outside the check* when its first parse has an error: there the
+nodes are error recovery's, not the grammar's, and a tag may be read as
+something else. `agree yes` means that every file inside the check agrees. A tag in a SQL
 comment or a dollar-quoted string stays inside the check: Jinja renders it,
 the first parse misses it, and the check reports it. The files outside the
 check, and those that disagree, are listed on stderr, with the number of

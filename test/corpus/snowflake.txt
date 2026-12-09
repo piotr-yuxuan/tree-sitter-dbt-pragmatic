@@ -22,3 +22,16 @@ from u
   (select_clause (select_item (number)))
   (comment)
   (from_clause (relation (table_reference (identifier)))))
+
+==================
+Block comments do not nest
+==================
+
+select 1 /* a /* b */ from t
+
+---
+
+(source_file
+  (select_clause (select_item (number)))
+  (comment)
+  (from_clause (relation (table_reference (identifier)))))
