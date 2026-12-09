@@ -183,3 +183,19 @@ select ) ( -- c
     (jinja_if_tag (identifier))
     (ERROR)
     (from_clause (relation (table_reference (identifier))))))
+
+==================
+In an error region, a comment that holds a {{ }}
+==================
+
+select ) ( -- see {{ ref('x') }}
+) ( from t
+
+---
+
+(source_file
+  (ERROR
+    (ERROR)
+    (templated_comment (jinja_expression (dbt_ref (jinja_arguments (jinja_string)))))
+    (ERROR)
+    (from_clause (relation (table_reference (identifier))))))
