@@ -37,9 +37,9 @@ A `ref` or a `source` that a name qualifies, a package's wrapper,
 `builtins.source('s', 't')`, is a `dbt_ref` or a `dbt_source`, as dbt's,
 the name in its field `object`. The node starts at that name and its text
 holds `NAME.`: where the reference's own word starts is its `ref` or
-`source` token, after the `.`. Only a name qualifies: `a.b.ref(…)` and
-`(x).ref(…)` stay macro calls, and `{{ node.ref }}`, with no call, an
-attribute.
+`source` token, after the `.`. Only a name qualifies, and not one of
+dbt's own words: `a.b.ref(…)`, `(x).ref(…)` and `var.ref(…)` stay macro
+calls, and `{{ node.ref }}`, with no call, an attribute.
 
 ## Tags
 

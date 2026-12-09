@@ -227,3 +227,29 @@ select {{ dbt_utils.star(ref('x')) }}
         (macro_call
           (jinja_attribute (identifier) (identifier))
           (jinja_arguments (dbt_ref (jinja_arguments (jinja_string)))))))))
+
+==================
+Qualified calls that stay macro calls
+==================
+
+select {{ a.b.ref('x') }}, {{ (x).ref('y') }}, {{ var.ref('z') }}
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (jinja_expression
+        (macro_call
+          (jinja_attribute (jinja_attribute (identifier) (identifier)) (identifier))
+          (jinja_arguments (jinja_string)))))
+    (select_item
+      (jinja_expression
+        (macro_call
+          (jinja_attribute (jinja_parenthesized (identifier)) (identifier))
+          (jinja_arguments (jinja_string)))))
+    (select_item
+      (jinja_expression
+        (macro_call
+          (jinja_attribute (identifier) (identifier))
+          (jinja_arguments (jinja_string)))))))
