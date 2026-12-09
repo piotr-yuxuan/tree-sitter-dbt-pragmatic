@@ -6,7 +6,7 @@ TS ?= tree-sitter
 # The CLI the grammar is generated with, and the ABI it targets.
 TS_VERSION := 0.27.1
 ABI := 15
-PARSERS := standard snowflake
+PARSERS := standard snowflake plain snowflake-plain
 # The parsers that read Jinja, which the benchmark measures.
 JINJA := standard snowflake
 # Where `tree-sitter test` and `fuzz` compile the parsers: here, not ~/.cache.
