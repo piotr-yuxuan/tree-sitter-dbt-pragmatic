@@ -1,0 +1,74 @@
+==================
+set tags with ref and a list
+==================
+
+{% set orders = ref('orders') %}
+{% set cols = ['a', 'b'] %}
+select * from {{ orders }}
+
+---
+
+(source_file
+  (jinja_set_tag (identifier) (dbt_ref (jinja_arguments (jinja_string))))
+  (jinja_set_tag (identifier) (jinja_list (jinja_string) (jinja_string)))
+  (select_clause (select_item (column_reference)))
+  (from_clause (relation (table_reference (jinja_expression (identifier))))))
+
+==================
+if, do and for tags; end tags are generic
+==================
+
+{% if is_incremental() %}
+{% do log('x', info=true) %}
+{% endif %}
+{% for c in dbt_utils.get_filtered_columns_in_relation(ref('a')) %}
+{% endfor %}
+select 1
+
+---
+
+(source_file
+  (jinja_if_tag (dbt_is_incremental))
+  (jinja_do_tag (macro_call (identifier) (jinja_arguments (jinja_string) (jinja_keyword_argument (identifier)))))
+  (jinja_tag (jinja_rest))
+  (jinja_for_tag
+    (identifier)
+    (macro_call
+      (jinja_attribute (identifier) (identifier))
+      (jinja_arguments (dbt_ref (jinja_arguments (jinja_string))))))
+  (jinja_tag (jinja_rest))
+  (select_clause (select_item (number))))
+
+==================
+Fallbacks in tags, and a set block
+==================
+
+{% macro m(a) %}
+{% set x = y | default('z') %}
+{% set q %}select 1{% endset %}
+{% endmacro %}
+
+---
+
+(source_file
+  (jinja_tag (jinja_rest))
+  (jinja_set_tag (identifier) (identifier) (jinja_rest))
+  (jinja_set_tag (identifier))
+  (select_clause (select_item (number)))
+  (jinja_tag (jinja_rest))
+  (jinja_tag (jinja_rest)))
+
+==================
+A comment that names a dependency
+==================
+
+-- depends_on: {{ ref('orders') }}
+-- a plain comment
+select 1
+
+---
+
+(source_file
+  (comment (jinja_expression (dbt_ref (jinja_arguments (jinja_string)))))
+  (comment)
+  (select_clause (select_item (number))))

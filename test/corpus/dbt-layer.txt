@@ -1,0 +1,151 @@
+==================
+ref, each form
+==================
+
+select *
+from {{ ref('orders') }},
+  {{ ref('shop', 'orders') }},
+  {{ ref('orders', v=2) }},
+  {{ ref('orders', version=2) }}
+
+---
+
+(source_file
+  (select_clause (select_item (column_reference)))
+  (from_clause
+    (relation (table_reference (jinja_expression (dbt_ref (jinja_arguments (jinja_string))))))
+    (relation (table_reference (jinja_expression (dbt_ref (jinja_arguments (jinja_string) (jinja_string))))))
+    (relation (table_reference (jinja_expression (dbt_ref (jinja_arguments (jinja_string) (jinja_keyword_argument (identifier) (number)))))))
+    (relation (table_reference (jinja_expression (dbt_ref (jinja_arguments (jinja_string) (jinja_keyword_argument (identifier) (number)))))))))
+
+==================
+source, this, var, env_var
+==================
+
+select '{{ var("start", "2020-01-01") }}' as s, '{{ env_var("USER") }}' as u
+from {{ source('shop', 'orders') }}
+where ts > (select max(ts) from {{ this }}) and n < (select 1 from {{ this.schema }}.t)
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (string (jinja_expression (dbt_var (jinja_arguments (jinja_string) (jinja_string)))))
+      (alias (identifier)))
+    (select_item
+      (string (jinja_expression (dbt_env_var (jinja_arguments (jinja_string)))))
+      (alias (identifier))))
+  (from_clause
+    (relation (table_reference (jinja_expression (dbt_source (jinja_arguments (jinja_string) (jinja_string)))))))
+  (where_clause
+    (binary_expression
+      (binary_expression
+        (column_reference (identifier))
+        (subquery
+          (select_clause
+            (select_item
+              (function_call (column_reference (identifier)) (arguments (column_reference (identifier))))))
+          (from_clause (relation (table_reference (jinja_expression (dbt_this)))))))
+      (binary_expression
+        (column_reference (identifier))
+        (subquery
+          (select_clause (select_item (number)))
+          (from_clause
+            (relation
+              (table_reference
+                (jinja_expression (jinja_attribute (dbt_this) (identifier)))
+                (identifier)))))))))
+
+==================
+config with keyword arguments, and is_incremental
+==================
+
+{{ config(materialized='incremental', unique_key=['id', 'ts'], enabled=true, tags=none) }}
+
+select 1 as {{ is_incremental() }}
+
+---
+
+(source_file
+  (jinja_expression
+    (dbt_config
+      (jinja_arguments
+        (jinja_keyword_argument (identifier) (jinja_string))
+        (jinja_keyword_argument (identifier) (jinja_list (jinja_string) (jinja_string)))
+        (jinja_keyword_argument (identifier))
+        (jinja_keyword_argument (identifier)))))
+  (select_clause
+    (select_item (number) (alias (jinja_expression (dbt_is_incremental))))))
+
+==================
+A package's macro
+==================
+
+select {{ dbt_utils.generate_surrogate_key(['a', 'b']) }} as k from t
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (jinja_expression
+        (macro_call
+          (jinja_attribute (identifier) (identifier))
+          (jinja_arguments (jinja_list (jinja_string) (jinja_string)))))
+      (alias (identifier))))
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+A nested call and a dict
+==================
+
+select {{ dbt_utils.star(from=ref('x'), except=['a']) }},
+  {{ cents_to_dollars('amount', scale={'places': 2, 'unit': var('u')}) }} as d
+from t
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (jinja_expression
+        (macro_call
+          (jinja_attribute (identifier) (identifier))
+          (jinja_arguments
+            (jinja_keyword_argument (identifier) (dbt_ref (jinja_arguments (jinja_string))))
+            (jinja_keyword_argument (identifier) (jinja_list (jinja_string)))))))
+    (select_item
+      (jinja_expression
+        (macro_call
+          (identifier)
+          (jinja_arguments
+            (jinja_string)
+            (jinja_keyword_argument
+              (identifier)
+              (jinja_dict
+                (jinja_pair (jinja_string) (number))
+                (jinja_pair (jinja_string) (dbt_var (jinja_arguments (jinja_string)))))))))
+      (alias (identifier))))
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+Fallbacks: a filter, a concatenation
+==================
+
+select {{ col | upper }} as a, {{ 'x_' ~ suffix }} as b, {{ f(a | lower, 2) }} as c from t
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (jinja_expression (identifier) (jinja_rest))
+      (alias (identifier)))
+    (select_item
+      (jinja_expression (jinja_string) (jinja_rest))
+      (alias (identifier)))
+    (select_item
+      (jinja_expression (macro_call (identifier) (jinja_arguments (identifier) (jinja_rest) (number))))
+      (alias (identifier))))
+  (from_clause (relation (table_reference (identifier)))))

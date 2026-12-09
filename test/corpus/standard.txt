@@ -1,0 +1,22 @@
+==================
+A backslash escapes nothing in a string
+==================
+
+select 'a\' as b
+
+---
+
+(source_file
+  (select_clause (select_item (string) (alias (identifier)))))
+
+==================
+Two slashes divide
+==================
+
+select 4 // 2 from t
+
+---
+
+(source_file
+  (select_clause (select_item (binary_expression (number) (number))))
+  (from_clause (relation (table_reference (identifier)))))

@@ -1,0 +1,24 @@
+==================
+A backslash escapes a quote in a string
+==================
+
+select 'it\'s' as b
+
+---
+
+(source_file
+  (select_clause (select_item (string) (alias (identifier)))))
+
+==================
+Two slashes open a comment
+==================
+
+select 4 // 2 from t
+from u
+
+---
+
+(source_file
+  (select_clause (select_item (number)))
+  (comment)
+  (from_clause (relation (table_reference (identifier)))))
