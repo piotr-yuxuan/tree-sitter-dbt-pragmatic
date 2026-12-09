@@ -6,6 +6,7 @@ reference of steps 6 and 7; its parsers are extracted from that commit and
 generated under build/ref-5/COMMIT/, once.
 """
 
+import json
 import re
 import shutil
 import subprocess
@@ -39,5 +40,31 @@ def reference(parser: str) -> Path | None:
                                  timeout=120).stdout
         subprocess.run([shutil.which("tar") or "tar", "-x", "-C", str(target)],
                        input=archive, check=True, timeout=120)
+        generate(folder)
+    return folder
+
+
+def variant(name: str, options: dict) -> Path:
+    """Return the folder of a parser built with OPTIONS under build/variants/NAME/.
+
+    Its grammar.js calls common/grammar.js with OPTIONS, as a parser's folder
+    does; it is generated again whenever OPTIONS or the common sources change.
+    """
+    folder = ROOT / "build" / "variants" / name
+    (folder / "src").mkdir(parents=True, exist_ok=True)
+    common = json.dumps(str(ROOT / "common" / "grammar.js"))
+    grammar = f"module.exports = require({common})({json.dumps(options)});\n"
+    sources = [ROOT / "common" / "grammar.js", ROOT / "common" / "scanner.h"]
+    parser = folder / "src" / "parser.c"
+    stale = (not parser.exists() or (folder / "grammar.js").read_text() != grammar
+             or any(s.stat().st_mtime > parser.stat().st_mtime for s in sources))
+    if stale:
+        (folder / "grammar.js").write_text(grammar)
+        family = "_snowflake" if options["family"] == "snowflake" else ""
+        (folder / "src" / "scanner.c").write_text(
+            f"#define LANGUAGE dbt_pragmatic{family}\n#include \"scanner.h\"\n")
+        link = folder / "src" / "scanner.h"
+        link.unlink(missing_ok=True)
+        link.symlink_to(ROOT / "common" / "scanner.h")
         generate(folder)
     return folder
