@@ -13,7 +13,7 @@ export TREE_SITTER_LIBDIR := $(CURDIR)/build/lib
 export TREE_SITTER_SEED ?= 1
 LIZARD_DIRS := $(wildcard common bench else-view tests)
 
-.PHONY: generate test fuzz scanner lint check
+.PHONY: generate test fuzz scanner lint check dist
 
 generate:
 	@$(TS) --version | grep -qx 'tree-sitter $(TS_VERSION)' \
@@ -34,3 +34,16 @@ lint:
 	lizard -C 10 -w $(LIZARD_DIRS)
 
 check: test fuzz scanner lint
+
+VERSION := $(shell python3 -I -c 'import json; print(json.load(open("tree-sitter.json"))["metadata"]["version"])')
+# Per parser, its library and its sources, named in kebab case after its
+# folder (dbt-pragmatic for standard/): src/ at the root of the tarball,
+# symbolic links dereferenced.
+dist: generate
+	@mkdir -p dist/$(VERSION)
+	@for p in $(PARSERS); do \
+	  n=dbt-pragmatic; [ $$p = standard ] || n=$$n-$$p; \
+	  cc -shared -fPIC -O2 -I $$p/src $$p/src/parser.c $$p/src/scanner.c -o dist/$(VERSION)/libtree-sitter-$$n.so || exit 1; \
+	  tar -czhf dist/$(VERSION)/tree-sitter-$$n-src.tar.gz -C $$p \
+	    src/parser.c src/scanner.c src/scanner.h src/tree_sitter src/grammar.json src/node-types.json || exit 1; \
+	done
