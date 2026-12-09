@@ -72,6 +72,29 @@ class Cases(unittest.TestCase):
         text = "{% if x %}a{% else %}{% for c in cs %}{{ c }}{% endfor %}{% endif %}"
         self.assertEqual(shown(text), "{% for c in cs %}{{ c }}{% endfor %}{% endif %}")
 
+    def test_sibling_cuts(self) -> None:
+        """A cut after another, holding a nested block with `else`: two cuts."""
+        first = "{% if a %}x{% else %}y{% endif %}"
+        second = "{% if b %}{% if c %}p{% else %}q{% endif %}{% else %}r{% endif %}"
+        data = (first + second).encode()
+        cut = else_view.cuts(else_view.blocks(else_view.tags(data), len(data)))
+        start = len(first)
+        self.assertEqual(cut, [
+            (0, len("{% if a %}x{% else %}")),
+            (start, start + len(second) - len("r{% endif %}")),
+        ])
+        self.assertEqual(shown(first + second), "y{% endif %}r{% endif %}")
+
+    def test_first_else_cuts(self) -> None:
+        """A block's first `else` makes its cut."""
+        text = "{% if x %}a{% else %}b{% else %}c{% endif %}"
+        self.assertEqual(shown(text), "b{% else %}c{% endif %}")
+
+    def test_either_end_tag_closes(self) -> None:
+        """`endfor` closes an `if` block, as in the scanner."""
+        text = "{% if x %}a{% else %}b{% endfor %}c"
+        self.assertEqual(shown(text), "b{% endfor %}c")
+
     def test_trim_marks(self) -> None:
         """Trim marks belong to their tags, cut with them."""
         text = "a {%- if x -%} b {%+ else -%} c {%- endif %}"
@@ -121,6 +144,11 @@ class Cases(unittest.TestCase):
         """Nothing inside `{# #}` is a tag."""
         text = "{% if x %}a{# {% else %} #}{% else %}b{% endif %}"
         self.assertEqual(shown(text), "b{% endif %}")
+
+    def test_unclosed_comment_runs_to_the_end(self) -> None:
+        """A comment not closed hides every tag after it."""
+        text = "{% if x %}a{# {% else %}b{% endif %}"
+        self.assertEqual(shown(text), text)
 
     def test_unclosed_block_closes_at_the_end(self) -> None:
         """A block not closed runs to the end of the file."""
