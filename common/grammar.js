@@ -41,6 +41,13 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
     add: 7, mul: 8, exp: 9, unary: 10, postfix: 11, call: 12,
   };
 
+  // Jinja's order inside `{{ }}`, below the postfix forms of dbt's values
+  // (an attribute, a call, a subscript: 2).
+  const JINJA = {
+    conditional: -9, or: -8, and: -7, not: -6, compare: -5,
+    add: -4, concat: -3, mul: -2, pow: -1, filter: 0, unary: 1,
+  };
+
   // The keywords of the loose items, after a command's keyword or `union`.
   const LOOSE_KEYWORDS = [
     'all', 'and', 'any', 'as', 'asc', 'between', 'case', 'conflict', 'current',
@@ -523,7 +530,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
           : new RegExp(String.raw`\{%([^%'"]|%+[^%}]|${JSTRING})*%+\}`)),
         jinja_expression: $ => seq(alias(EXPR_OPEN, '{{'), $._dbt_body, EXPR_CLOSE),
         _immediate_expression: $ => seq(alias(token.immediate(prec(1, EXPR_OPEN)), '{{'), $._dbt_body, EXPR_CLOSE),
-        _dbt_body: $ => choice(seq($._dbt_value, optional($.jinja_rest)), $.jinja_rest),
+        _dbt_body: $ => choice(seq($._jinja_value, optional($.jinja_rest)), $.jinja_rest),
         jinja_rest: _ => token(prec(-1, REST)),
 
         // dbt's vocabulary.
@@ -531,6 +538,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
           $.dbt_ref, $.dbt_source, $.dbt_config, $.dbt_var, $.dbt_env_var,
           $.dbt_is_incremental, $.dbt_this, $.macro_call, $.jinja_attribute,
           $.identifier, $.jinja_string, $.number, $.jinja_list, $.jinja_dict,
+          $.jinja_subscript, $.jinja_parenthesized,
           jkw('true'), jkw('false'), jkw('none'),
           // dbt's names are variables too, in macros: `{{ source }}`, `config.get(…)`.
           ...['ref', 'source', 'config', 'var', 'env_var', 'is_incremental'].map((name) => alias(name, $.identifier)),
@@ -548,12 +556,50 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
           $.jinja_arguments,
         )),
         jinja_attribute: $ => prec(2, seq(field('object', $._dbt_value), '.', field('attribute', $.identifier))),
+        jinja_subscript: $ => prec(2, seq(field('object', $._dbt_value), '[', field('index', $._jinja_item), ']')),
+        // A parenthesized value, or a tuple.
+        jinja_parenthesized: $ => seq('(', commaSep1($._jinja_item), optional(','), ')'),
+
+        // Jinja's expressions over dbt's values: `a ~ b`, `x | lower`,
+        // `'y' if c else 'n'`, `x is not none`. What they do not read stays
+        // an opaque rest after the last value read.
+        _jinja_value: $ => choice(
+          $._dbt_value, $.jinja_binary_expression, $.jinja_unary_expression,
+          $.jinja_filter, $.jinja_test, $.jinja_conditional,
+        ),
+        jinja_binary_expression: $ => choice(...[
+          [JINJA.or, 'or'],
+          [JINJA.and, 'and'],
+          [JINJA.compare, choice('==', '!=', '<', '>', '<=', '>=', 'in', seq('not', 'in'))],
+          [JINJA.add, choice('+', '-')],
+          [JINJA.concat, '~'],
+          [JINJA.mul, choice('*', '/', '//', '%')],
+          [JINJA.pow, '**'],
+        ].map(([p, operator]) => prec.left(p, seq(
+          field('left', $._jinja_value), field('operator', operator), field('right', $._jinja_value),
+        )))),
+        jinja_unary_expression: $ => choice(
+          prec(JINJA.not, seq('not', field('operand', $._jinja_value))),
+          prec(JINJA.unary, seq(choice('-', '+'), field('operand', $._jinja_value))),
+        ),
+        jinja_filter: $ => prec.left(JINJA.filter, seq(
+          field('value', $._jinja_value), '|', field('name', $.identifier), optional($.jinja_arguments),
+        )),
+        jinja_test: $ => prec.left(JINJA.filter, seq(
+          field('value', $._jinja_value), 'is', optional('not'),
+          field('name', choice($.identifier, jkw('none'), jkw('true'), jkw('false'))),
+          optional($.jinja_arguments),
+        )),
+        jinja_conditional: $ => prec.right(JINJA.conditional, seq(
+          field('consequence', $._jinja_value), 'if', field('condition', $._jinja_value),
+          optional(seq('else', field('alternative', $._jinja_value))),
+        )),
 
         jinja_arguments: $ => seq('(', optional(seq(commaSep1($._jinja_argument), optional(','))), ')'),
         _jinja_argument: $ => choice($._jinja_item, $.jinja_keyword_argument),
         jinja_keyword_argument: $ => seq(field('name', $.identifier), '=', field('value', $._jinja_item)),
         // A value, or what follows it unparsed: `a | lower`, `"x" ~ y`.
-        _jinja_item: $ => choice(seq($._dbt_value, optional($._argument_rest)), $._argument_rest),
+        _jinja_item: $ => choice(seq($._jinja_value, optional($._argument_rest)), $._argument_rest),
         _argument_rest: $ => alias(token(prec(-1, ARGUMENT_REST)), $.jinja_rest),
         jinja_list: $ => seq('[', optional(seq(commaSep1($._jinja_item), optional(','))), ']'),
         jinja_dict: $ => seq('{', optional(seq(commaSep1($.jinja_pair), optional(','))), '}'),

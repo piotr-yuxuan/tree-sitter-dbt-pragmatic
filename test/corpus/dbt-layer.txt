@@ -140,12 +140,31 @@ select {{ col | upper }} as a, {{ 'x_' ~ suffix }} as b, {{ f(a | lower, 2) }} a
 (source_file
   (select_clause
     (select_item
-      (jinja_expression (identifier) (jinja_rest))
+      (jinja_expression (jinja_filter (identifier) (identifier)))
       (alias (identifier)))
     (select_item
-      (jinja_expression (jinja_string) (jinja_rest))
+      (jinja_expression (jinja_binary_expression (jinja_string) (identifier)))
       (alias (identifier)))
     (select_item
-      (jinja_expression (macro_call (identifier) (jinja_arguments (identifier) (jinja_rest) (number))))
+      (jinja_expression
+        (macro_call (identifier) (jinja_arguments (jinja_filter (identifier) (identifier)) (number))))
+      (alias (identifier))))
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+Fallbacks: what Jinja's expressions do not read
+==================
+
+select {{ x[1:] }} as a, {{ f(**kwargs) }} as b from t
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (jinja_expression (jinja_subscript (identifier) (number) (jinja_rest)))
+      (alias (identifier)))
+    (select_item
+      (jinja_expression (macro_call (identifier) (jinja_arguments (jinja_rest))))
       (alias (identifier))))
   (from_clause (relation (table_reference (identifier)))))
