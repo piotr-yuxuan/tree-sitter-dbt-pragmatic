@@ -485,10 +485,15 @@ static bool scan_in_string(TSLexer *lexer, const bool *valid) {
   return end == AT_TAG && scan_tag(lexer, valid, false);
 }
 
-/* Before `}}`, `-}}` or `+}}`, where a call's `)` may stand: nothing, ending the call. */
-static bool scan_unclosed(TSLexer *lexer) {
+/* Before `}}`, `-}}` or `+}}`, where a call's `)` may stand: nothing, ending the call; at `--`, a comment. */
+static bool scan_unclosed(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   lexer->mark_end(lexer);
-  if (lexer->lookahead == '-' || lexer->lookahead == '+') advance(lexer);
+  int32_t sign = lexer->lookahead;
+  if (sign == '-' || sign == '+') advance(lexer);
+  if (sign == '-' && lexer->lookahead == '-' && valid[COMMENT]) {
+    advance(lexer); /* `--` opens a comment, not a trim mark */
+    return scan_line(scanner, lexer, COMMENT_HEAD, COMMENT);
+  }
   if (lexer->lookahead != '}') return false;
   advance(lexer);
   return lexer->lookahead == '}' && finish(lexer, UNCLOSED);
@@ -527,6 +532,11 @@ bool SCANNER(scan)(void *payload, TSLexer *lexer, const bool *valid) {
   }
   while (iswspace(lexer->lookahead)) lexer->advance(lexer, true);
   int32_t c = lexer->lookahead;
-  if (!recovering && valid[UNCLOSED] && c && strchr("}-+", (char)c)) return scan_unclosed(lexer);
-  return scan_opening(scanner, lexer, valid, recovering);
+  if (!recovering && valid[UNCLOSED] && c && strchr("}-+", (char)c)) {
+    return scan_unclosed(scanner, lexer, valid);
+  }
+  bool found = scan_opening(scanner, lexer, valid, recovering);
+  /* A whole token in error recovery leaves nothing open. */
+  if (recovering) scanner->mode = NONE;
+  return found;
 }
