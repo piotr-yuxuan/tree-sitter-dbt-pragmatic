@@ -20,6 +20,7 @@ metadata:
     - shop/models/staging/stg_orders.sql:4
     - shop/snapshots/orders_snapshot.sql:3
     - shop/tests/assert_positive_amount.sql:1
+    - sources/models/staging/stg_payments.sql:9
 ---
 id: source-two
 language: dbtpragmatic
