@@ -56,8 +56,8 @@ def language(parser: str) -> tree_sitter.Language:
     return tree_sitter.Language(capsule(function(), b"tree_sitter.Language", None))
 
 
-def nodes(tree: tree_sitter.Tree) -> Iterator[tree_sitter.Node]:
-    """Yield every node of TREE, named or not, in preorder."""
+def nodes(tree: tree_sitter.Tree | tree_sitter.Node) -> Iterator[tree_sitter.Node]:
+    """Yield every node of TREE, or under a node, named or not, in preorder."""
     cursor = tree.walk()
     while True:
         yield cursor.node
