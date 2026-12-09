@@ -24,12 +24,12 @@
 (operator) @operator
 ["=" "==" "<>" "!=" "<" ">" "<=" ">=" "<=>" "+" "-" "*" "/" "%" "//" "^" "::" ":=" "=>"] @operator
 
-["(" ")" "[" "]" "as ("] @punctuation.bracket
+["(" ")" "[" "]"] @punctuation.bracket
 ["," ";" "."] @punctuation.delimiter
 
 [
-  "all" "alter" "and" "anti" "any" "array" "as" "asc" "asof" "begin" "between"
-  "bit varying" "by name" "case" "cast" "char varying" "character varying"
+  "all" "alter" "and" "anti" "any" "array" "as" "as (" "asc" "asof" "begin"
+  "between" "bit varying" "by name" "case" "cast" "char varying" "character varying"
   "commit" "conflict" "copy" "create" "cross" "current" "current row" "default"
   "delete" "desc" "distinct" "distinct on" "do" "double precision" "drop"
   "else" "end" "escape" "except" "exclude" "exists" "extract" "filter" "following"
