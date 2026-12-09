@@ -58,7 +58,7 @@ enum TokenType {
 };
 
 /* A `$tag$` holds at most TAG_MAX bytes; comments nest DEPTH_MAX deep, then flat. */
-enum { TAG_MAX = 32, DEPTH_MAX = 255, WORD_MAX = 16, REST_MAX = 256 };
+enum { TAG_MAX = 32, DEPTH_MAX = 255, WORD_MAX = 16, REST_MAX = 1024 };
 
 /* What a `{{ }}` interrupted: a line or block comment, or a dollar string. */
 enum Mode { NONE, LINE, BLOCK, DOLLAR };
@@ -290,9 +290,10 @@ static enum TokenType settled(const Tag *tag, const bool *valid) {
 }
 
 /*
- * At the `%` of `{%`: the tag read whole and classified. The end is marked
- * after the first word, where an opener ends, then again where the token
- * ends otherwise. In error recovery, a tag is opaque.
+ * At the `%` of `{%`: the tag read whole and classified, a branch, a
+ * boundary or raw before a head. The end is marked after the first word,
+ * where an opener ends, then again where the token ends otherwise. In error
+ * recovery, a tag is opaque.
  */
 static bool scan_tag(TSLexer *lexer, const bool *valid, bool recovering) {
   Tag tag;
@@ -301,9 +302,9 @@ static bool scan_tag(TSLexer *lexer, const bool *valid, bool recovering) {
   read_word(lexer, &tag);
   lexer->mark_end(lexer);
   read_rest(lexer, &tag);
-  int head = recovering ? -1 : opener(&tag, valid);
-  if (head >= 0) return finish(lexer, (enum TokenType)head);
   enum TokenType token = recovering ? JINJA_TAG : settled(&tag, valid);
+  int head = !recovering && token == JINJA_TAG ? opener(&tag, valid) : -1;
+  if (head >= 0) return finish(lexer, (enum TokenType)head);
   if (token == SKIPPED_BRANCH) skip_to(lexer, NULL);
   if (token == RAW_BLOCK) skip_to(lexer, "endraw");
   lexer->mark_end(lexer);

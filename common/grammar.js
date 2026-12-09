@@ -597,10 +597,13 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         jinja_filter: $ => prec.left(JINJA.filter, seq(
           field('value', $._jinja_value), '|', field('name', $.identifier), optional($.jinja_arguments),
         )),
+        // `x is defined`, `x is not none`, `x is sameas true`, `x is divisibleby(3)`.
         jinja_test: $ => prec.left(JINJA.filter, seq(
           field('value', $._jinja_value), 'is', optional('not'),
           field('name', choice($.identifier, jkw('none'), jkw('true'), jkw('false'))),
-          optional($.jinja_arguments),
+          optional(choice($.jinja_arguments, field('argument', choice(
+            $.identifier, $.jinja_string, $.number, jkw('true'), jkw('false'), jkw('none'),
+          )))),
         )),
         jinja_conditional: $ => prec.right(JINJA.conditional, seq(
           field('consequence', $._jinja_value), 'if', field('condition', $._jinja_value),

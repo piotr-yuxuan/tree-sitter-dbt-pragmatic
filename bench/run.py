@@ -12,7 +12,9 @@ $DBT_PRAGMATIC_CORPUS by default. One row per file on stdout, tab-separated:
 
 kind is model or macro; clean 1 when no ERROR or MISSING node; loose the
 bytes of stray loose text (not a command's or a set operation's); rest the
-bytes of opaque Jinja; then the `{{ }}` of a clean file, structured, partly
+bytes of opaque Jinja in `{{ }}` (a head's rest is not counted: it was part
+of a tag wholly opaque before heads were parsed); then the `{{ }}` of a
+clean file, structured, partly
 structured, opaque; and a hash of the tree's named nodes and ranges. Totals
 go to stderr.
 """
