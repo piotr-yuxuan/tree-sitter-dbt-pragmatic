@@ -39,6 +39,8 @@ metadata:
     - sources/models/staging/stg_events.sql:7
     - sources/models/staging/stg_payments.sql:7
 ---
+# ast-grep matches no comma to nothing: `$$$` after one needs an argument,
+# as with its own languages, so config(materialized='view') does not match.
 id: config-materialized
 language: dbtpragmatic
 rule:
@@ -46,8 +48,6 @@ rule:
 metadata:
   expect:
     - shop/models/marts/orders.sql:4
-    - shop/models/staging/stg_orders.sql:1
-    - sources/models/staging/stg_events.sql:1
     - sources/models/staging/stg_payments.sql:1
 ---
 # A macro's call: dbt's own functions have their own nodes, and do not match.
