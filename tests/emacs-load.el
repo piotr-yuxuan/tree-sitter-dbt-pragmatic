@@ -30,22 +30,37 @@
 (setq treesit-extra-load-path
       (list (expand-file-name (concat "dist/" dbt-pragmatic-test-version) dbt-pragmatic-test-root)))
 
-(defconst dbt-pragmatic-test-languages '(dbt-pragmatic dbt-pragmatic-snowflake)
-  "The languages of the Jinja parsers.")
+;; Each language, and the fixtures it must read with no error.
+(defconst dbt-pragmatic-test-languages
+  '((dbt-pragmatic . "test/fixtures/shop")
+    (dbt-pragmatic-snowflake . "test/fixtures/shop")
+    (dbt-pragmatic-plain . "test/fixtures/compiled")
+    (dbt-pragmatic-snowflake-plain . "test/fixtures/compiled"))
+  "The four languages, each with the folder of fixtures it reads.")
 
 (ert-deftest dbt-pragmatic-test-languages-load ()
   "Each language loads from dist/VERSION/."
-  (dolist (language dbt-pragmatic-test-languages)
-    (should (treesit-language-available-p language))))
+  (dolist (entry dbt-pragmatic-test-languages)
+    (should (treesit-language-available-p (car entry)))))
 
-(ert-deftest dbt-pragmatic-test-model-parses ()
-  "Each language reads a model with no error, and its ref as structure."
-  (dolist (language dbt-pragmatic-test-languages)
-    (with-temp-buffer
-      (insert "select id from {{ ref('orders') }} where id > 1\n")
-      (let ((root (treesit-parser-root-node (treesit-parser-create language))))
-        (should (equal (treesit-node-type root) "source_file"))
-        (should-not (treesit-node-check root 'has-error))
-        (should (treesit-search-subtree root "\\`dbt_ref\\'"))))))
+(ert-deftest dbt-pragmatic-test-fixtures-parse ()
+  "Each language reads each of its fixtures with no error node."
+  (dolist (entry dbt-pragmatic-test-languages)
+    (let ((files (directory-files-recursively
+                  (expand-file-name (cdr entry) dbt-pragmatic-test-root) "\\.sql\\'")))
+      (should files)
+      (dolist (file files)
+        (with-temp-buffer
+          (insert-file-contents file)
+          (let ((root (treesit-parser-root-node (treesit-parser-create (car entry)))))
+            (should (equal (treesit-node-type root) "source_file"))
+            (should-not (and (treesit-node-check root 'has-error) file))))))))
+
+(ert-deftest dbt-pragmatic-test-ref-is-structure ()
+  "A Jinja language reads a ref as dbt's node."
+  (with-temp-buffer
+    (insert "select id from {{ ref('orders') }} where id > 1\n")
+    (let ((root (treesit-parser-root-node (treesit-parser-create 'dbt-pragmatic))))
+      (should (treesit-search-subtree root "\\`dbt_ref\\'")))))
 
 ;;; emacs-load.el ends here
