@@ -70,10 +70,14 @@ metadata:
   expect:
     - sources/models/staging/stg_payments.sql:8
 ---
+# An expression alone reads as loose text, outside any clause: a pattern
+# of one gives ast-grep a context and selects the expression in it.
 id: cast
 language: dbtpragmatic
 rule:
-  pattern: cast($A as $T)
+  pattern:
+    context: select cast($A as $T)
+    selector: cast_expression
 metadata:
   expect:
     - sources/models/staging/stg_payments.sql:5
@@ -81,7 +85,9 @@ metadata:
 id: coalesce
 language: dbtpragmatic
 rule:
-  pattern: coalesce($$$)
+  pattern:
+    context: select coalesce($$$)
+    selector: function_call
 metadata:
   expect:
     - sources/models/staging/stg_events.sql:6
