@@ -173,6 +173,9 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       [$.set_operation, $._token_term],
       // Lists whose commas a hidden tag may hold: leading, trailing, doubled.
       ...J(() => [[$._cte_list], [$._select_list], [$._relation_list], [$._expression_list], [$._order_list]]),
+      // A `{{ }}` in a with list: an item alone, or before a CTE, which the
+      // token after the `{{ }}`s decides.
+      ...J(() => [[$._cte_list, $._cte_item]]),
       // A command's keyword, or a loose word: `set` after Snowflake's scripting.
       [$.command, $._token_term],
       // `case x {{ cases }} end`: the case's value, or a `{{ }}` among its whens.
@@ -345,7 +348,10 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       // Lower than a star alone: where an alias or a modifier may follow the
       // star, it is the star's.
       _star_item: $ => prec(-1, field('value', alias('*', $.column_reference))),
-      ...list('cte_list', $ => choice($.cte, ...J(() => [$.jinja_expression]))),
+      ...list('cte_list', $ => choice($._cte_item, ...J(() => [$.jinja_expression]))),
+      // A CTE after `{{ }}`s with no comma, `{{ log(…) }} b as (…)`: the
+      // `{{ }}`s are the list's, and the CTE's name is the next token's.
+      _cte_item: $ => seq(...J(() => [repeat($.jinja_expression)]), $.cte),
       ...list('relation_list', $ => $.relation),
       ...list('expression_list', $ => $._argument),
       ...list('order_list', $ => $.order_item),
