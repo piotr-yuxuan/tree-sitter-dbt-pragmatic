@@ -1,0 +1,17 @@
+# The pinned corpus of plan 019: OWNER/REPO<TAB>commit, cloned from
+# https://github.com/OWNER/REPO.git. cal-itp/data-infra is left out.
+tuva-health/tuva	599e953e10fba61352bfb6e7d64c2a9b58335fb1
+elementary-data/dbt-data-reliability	09516ff7e229563b7b89863c29137e5ab1a92e32
+fivetran/dbt_hubspot	f8448af0eb72709e2cfb1c30445253ba77bbf987
+fivetran/dbt_shopify	e67c95872197fac89d26efbacdd58e593059cf1a
+fivetran/dbt_netsuite	dcfe01cc95c21e56b80b3511bd3fa6f7b0b8f1ee
+fivetran/dbt_stripe	348c8954b5517995e3e0a90e21b7ab2fc59d3bf2
+fivetran/dbt_zendesk	95dafc5afdeda3a3f716d5f980aa3b169abc442c
+fivetran/dbt_jira	c4b7dde4740fb79d2ea2d1e35b17206d66f62334
+fivetran/dbt_salesforce	9980e8e5be29f240b4966c1016750d593fa2a0f2
+calogica/dbt-expectations	db3dc81dada4bf987a3beee375978421568a240a
+dbt-labs/dbt-project-evaluator	5104628df10b710dd3845c9f19155b94fccb940a
+brooklyn-data/dbt_artifacts	433dbd62eba8cd69a6cd38115f2a24cabfec3053
+snowplow/dbt-snowplow-web	fe1fbc17e932d32cd9331b7f88827c23637ea674
+dbt-labs/dbt-codegen	ec19358e76edf09db8ab1a11d69fa3140c6c08d4
+get-select/dbt-snowflake-monitoring	ff52462722e6e7eb8063d85f6434fb13dc780055

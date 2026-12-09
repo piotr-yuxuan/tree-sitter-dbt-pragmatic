@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
+# Run in `nix develop`. Each parser has its own folder; common/ holds what
+# they share.
+
+TS ?= tree-sitter
+# The CLI the grammar is generated with, and the ABI it targets.
+TS_VERSION := 0.27.1
+ABI := 15
+PARSERS := standard snowflake plain snowflake-plain
+# The parsers that read Jinja, which the benchmark measures.
+JINJA := standard snowflake
+# Where `tree-sitter test` and `fuzz` compile the parsers: here, not ~/.cache.
+export TREE_SITTER_LIBDIR := $(CURDIR)/build/lib
+# A fixed seed, so that a failure can be replayed.
+export TREE_SITTER_SEED ?= 1
+LIZARD_DIRS := $(wildcard common bench else-view tests)
+
+.PHONY: generate test fuzz scanner lint refs check dist bench
+
+generate:
+	@$(TS) --version | grep -qx 'tree-sitter $(TS_VERSION)' \
+	  || { echo "tree-sitter $(TS_VERSION) needed, as nix develop gives"; exit 1; }
+	@for p in $(PARSERS); do (cd $$p && $(TS) generate --abi=$(ABI)) || exit 1; done
+
+test: generate
+	@for p in $(PARSERS); do echo "== $$p"; (cd $$p && $(TS) test) || exit 1; done
+
+fuzz: generate
+	@for p in $(PARSERS); do echo "== fuzz $$p"; (cd $$p && $(TS) fuzz >/dev/null) || exit 1; done
+
+# The scanner alone, with every warning an error.
+scanner: generate
+	@for p in $(PARSERS); do cc -std=c11 -Wall -Wextra -Werror -fsyntax-only -I $$p/src $$p/src/scanner.c || exit 1; done
+
+lint:
+	lizard -C 10 -w $(LIZARD_DIRS)
+
+# The references refs.scm finds on test/fixtures/, as the fixtures hold them.
+refs: generate
+	@python3 -I tests/refs.py
+
+check: test fuzz scanner lint refs
+
+VERSION := $(shell python3 -I -c 'import json; print(json.load(open("tree-sitter.json"))["metadata"]["version"])')
+# Per parser, its library and its sources, named in kebab case after its
+# folder (dbt-pragmatic for standard/): src/ at the root of the tarball,
+# symbolic links dereferenced.
+dist: generate
+	@mkdir -p dist/$(VERSION)
+	@for p in $(PARSERS); do \
+	  n=dbt-pragmatic; [ $$p = standard ] || n=$$n-$$p; \
+	  cc -shared -fPIC -O2 -I $$p/src $$p/src/parser.c $$p/src/scanner.c -o dist/$(VERSION)/libtree-sitter-$$n.so || exit 1; \
+	  tar -czhf dist/$(VERSION)/tree-sitter-$$n-src.tar.gz -C $$p \
+	    src/parser.c src/scanner.c src/scanner.h src/tree_sitter src/grammar.json src/node-types.json || exit 1; \
+	done
+
+# The benchmark, on $$DBT_PRAGMATIC_CORPUS and $$DBT_PRAGMATIC_FIRST_LISTS:
+# fails on a regression against bench/baseline/ that
+# bench/accepted-losses.tsv does not list.
+bench: generate
+	@mkdir -p build
+	@for p in $(JINJA); do \
+	  bench/run $$p > build/rows-$$p.tsv && bench/compare $$p build/rows-$$p.tsv || exit 1; \
+	  bench/first $$p 2>/dev/null || exit 1; \
+	done
+	@bench/slots

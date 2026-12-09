@@ -1,0 +1,31 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "dbt_pragmatic",
+      "camelcase": "DbtPragmatic",
+      "scope": "source.sql.dbt",
+      "path": ".",
+      "file-types": [
+        "sql"
+      ],
+      "highlights": [
+        "../queries/sql/highlights.scm",
+        "../queries/jinja/highlights.scm"
+      ]
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "EUPL-1.2 OR GPL-3.0-or-later",
+    "description": "A tree-sitter grammar of the SQL and Jinja that people write in dbt projects",
+    "authors": [
+      {
+        "name": "piotr-yuxuan"
+      }
+    ],
+    "links": {
+      "repository": "https://example.invalid/tree-sitter-dbt-pragmatic"
+    }
+  }
+}

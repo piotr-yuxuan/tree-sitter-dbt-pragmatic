@@ -1,0 +1,41 @@
+==================
+Jinja's marks are SQL: a string's text, a struct
+==================
+
+select '{{ not_jinja }}' as s, {'a': 1} as t -- {{ nor this }}
+
+---
+
+(source_file
+  (select_clause
+    (select_item (string) (alias (identifier)))
+    (select_item (struct_literal (struct_entry (string) (number))) (alias (identifier))))
+  (comment))
+
+==================
+A model as dbt compiles it
+==================
+
+with orders as (
+    select * from "shop"."main"."stg_orders"
+)
+select order_id, (amount_cents / 100)::numeric(16, 2) as amount from orders
+
+---
+
+(source_file
+  (with_clause
+    (cte
+      (identifier)
+      (select_clause (select_item (column_reference)))
+      (from_clause
+        (relation
+          (table_reference (quoted_identifier) (quoted_identifier) (quoted_identifier))))))
+  (select_clause
+    (select_item (column_reference (identifier)))
+    (select_item
+      (cast_expression
+        (parenthesized_expression (binary_expression (column_reference (identifier)) (number)))
+        (type (identifier) (number) (number)))
+      (alias (identifier))))
+  (from_clause (relation (table_reference (identifier)))))

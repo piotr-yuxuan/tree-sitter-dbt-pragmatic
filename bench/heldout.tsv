@@ -1,0 +1,15 @@
+# The held-out set of plan 019 (decision 20), reported only, never gated:
+# the most-starred GitHub repositories of dbt Hub packages not in
+# bench/corpus.tsv, not BigQuery-only, with at least 20 .sql files, as
+# ranked when chosen, pinned at their default branches' tips at the time.
+# Left out by the rule: Velir/dbt-ga4 (BigQuery-only), tuva-health/tuva-core
+# (the corpus's tuva, renamed) and metaplane/dbt-expectations (a fork of
+# the corpus's calogica/dbt-expectations).
+dbt-labs/dbt-utils	769ef613b087cd1fa50c0039ca56b1fdabc68cfe
+Datavault-UK/automate-dv	463b2f5eac88c47eb9b9c1682c748103b4d90e11
+EqualExperts/dbt-unit-testing	fbfd8967ddd9b6c919e2ba487e9f37f75950c4e0
+dbt-labs/dbt-audit-helper	71817f0a7fa3df9f63adb90db0cf28f7423f720b
+dbt-labs/dbt-external-tables	e9be0139e9c2c10e3f8226e879dd54792716cf85
+calogica/dbt-date	b79aaaea0420453b8a298520027c10ca5a3c5466
+ScalefreeCOM/datavault4dbt	ce24288ad22c4289f1dbcfe3014cd36605827e68
+fivetran/dbt_ad_reporting	7da04ec4caeb36e086194aa86a9c00c64a2a9d85

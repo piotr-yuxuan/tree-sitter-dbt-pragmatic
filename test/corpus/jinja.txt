@@ -1,0 +1,106 @@
+==================
+Jinja's operators, by Jinja's precedence
+==================
+
+select {{ a ~ b ~ c }}, {{ x + 1 * 2 }}, {{ not a and b or c }}, {{ x | lower ~ '_id' }}, {{ -x | abs }}
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (jinja_expression
+        (jinja_binary_expression
+          (jinja_binary_expression (identifier) (identifier))
+          (identifier))))
+    (select_item
+      (jinja_expression
+        (jinja_binary_expression
+          (identifier)
+          (jinja_binary_expression (number) (number)))))
+    (select_item
+      (jinja_expression
+        (jinja_binary_expression
+          (jinja_binary_expression
+            (jinja_unary_expression (identifier))
+            (identifier))
+          (identifier))))
+    (select_item
+      (jinja_expression
+        (jinja_binary_expression
+          (jinja_filter (identifier) (identifier))
+          (jinja_string))))
+    (select_item
+      (jinja_expression
+        (jinja_filter
+          (jinja_unary_expression (identifier))
+          (identifier))))))
+
+==================
+Filters with arguments, tests, a conditional, membership
+==================
+
+select {{ cols | join(', ') }}, {{ x is not none }}, {{ x is defined }},
+  {{ 'a' if c else 'b' }}, {{ ' as x' if loop.first }}, {{ t in ['a', 'b'] }},
+  {{ t not in skip }}
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (jinja_expression
+        (jinja_filter (identifier) (identifier) (jinja_arguments (jinja_string)))))
+    (select_item (jinja_expression (jinja_test (identifier))))
+    (select_item (jinja_expression (jinja_test (identifier) (identifier))))
+    (select_item
+      (jinja_expression (jinja_conditional (jinja_string) (identifier) (jinja_string))))
+    (select_item
+      (jinja_expression
+        (jinja_conditional (jinja_string) (jinja_attribute (identifier) (identifier)))))
+    (select_item
+      (jinja_expression
+        (jinja_binary_expression (identifier) (jinja_list (jinja_string) (jinja_string)))))
+    (select_item
+      (jinja_expression (jinja_binary_expression (identifier) (identifier))))))
+
+==================
+Subscripts, a tuple, and what stays a rest
+==================
+
+select {{ item['name'] }}, {{ x[0].y }}, {{ (a, b) }}, {{ x[1:2] }}
+
+---
+
+(source_file
+  (select_clause
+    (select_item (jinja_expression (jinja_subscript (identifier) (jinja_string))))
+    (select_item
+      (jinja_expression
+        (jinja_attribute (jinja_subscript (identifier) (number)) (identifier))))
+    (select_item (jinja_expression (jinja_parenthesized (identifier) (identifier))))
+    (select_item (jinja_expression (jinja_subscript (identifier) (number) (jinja_rest))))))
+
+==================
+A config whose argument is an expression
+==================
+
+{{ config(enabled=(var('a', false) and var('b', true)), schema=var('p') ~ '_dq') }}
+
+---
+
+(source_file
+  (jinja_expression
+    (dbt_config
+      (jinja_arguments
+        (jinja_keyword_argument
+          (identifier)
+          (jinja_parenthesized
+            (jinja_binary_expression
+              (dbt_var (jinja_arguments (jinja_string)))
+              (dbt_var (jinja_arguments (jinja_string))))))
+        (jinja_keyword_argument
+          (identifier)
+          (jinja_binary_expression
+            (dbt_var (jinja_arguments (jinja_string)))
+            (jinja_string)))))))
