@@ -18,3 +18,24 @@ hold `{{ }}`, the parser keeps several readings of each item; the extra
 level made it drop the clauses' reading for loose text in
 tuva's `check_stable_id_hash_contract.sql` and
 `check_logical_supported_date_range_macro.sql`.
+
+## Jinja's expressions
+
+Inside `{{ }}`, a tag's head and a comment's `{{ }}`, the grammar reads
+dbt's values and Jinja's expressions over them: attributes, calls,
+subscripts, lists, dicts, tuples, operators by Jinja's precedence, filters,
+tests and `x if c else y`. It is not a grammar of Jinja: its statements
+stay tags, read whole, and what the expressions do not cover stays an
+opaque `jinja_rest` after the last value read, never an error. Among
+what stays a rest: slices, `x[1:]`; `*args` and `**kwargs`; a filter or
+test whose argument is not a call's, `x | f y`; the inside of a dict
+whose value starts with a `{`. On the 15 pinned projects, rests hold
+3,073 bytes, against 123,704 before the expressions were read.
+
+## Tags
+
+A tag is parsed only when the whitelist reads it: `set a[, b] = V`,
+`if V`, `for a[, b] in V` and `do V`, V starting with a dbt value and
+holding no `{` outside a string, in at most 1,024 bytes. Any other tag,
+`{% call %}`, `{% macro %}`'s arguments, a dict as a value, is one opaque
+`jinja_tag`.
