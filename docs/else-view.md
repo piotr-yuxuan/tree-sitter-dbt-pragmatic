@@ -45,6 +45,8 @@ does not yet know a construct:
   and white space allowed in it, as Jinja reads it.
 - What does not close runs to the end of the file: a tag, a comment, a
   `raw` block, a block.
+- An expression, `{{ }}`, is not read: a `{%` or `{#` in a string there
+  opens a tag or a comment, as in the scanner, though not in Jinja.
 
 The scanner, as it stands, departs from these rules in two places. Inside
 a branch that it skips, it knows no string, comment or `raw`: it reads
