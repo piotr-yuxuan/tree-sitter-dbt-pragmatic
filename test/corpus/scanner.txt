@@ -1,0 +1,185 @@
+==================
+Rests and brackets: a dict in a filter's argument, five nested lists
+==================
+
+select {{ x | tojson({"a": {"b": 1}}) }}, {{ f([[[[[1]]]]]) }}
+
+---
+
+(source_file
+  (select_clause
+    (select_item
+      (jinja_expression
+        (jinja_filter
+          (identifier)
+          (identifier)
+          (jinja_arguments
+            (jinja_dict
+              (jinja_pair (jinja_string) (jinja_dict (jinja_pair (jinja_string) (number)))))))))
+    (select_item
+      (jinja_expression
+        (macro_call
+          (identifier)
+          (jinja_arguments
+            (jinja_list (jinja_list (jinja_list (jinja_list (jinja_list (number))))))))))))
+
+==================
+A }} in a Jinja string, a call of a call, a keyword argument, a trim mark
+==================
+
+select {{ "a}}b" ~ x }}, {{ adapter.dispatch('x')() }}, {{ m(a=1) }}, {{ x -}}
+
+---
+
+(source_file
+  (select_clause
+    (select_item (jinja_expression (jinja_binary_expression (jinja_string) (identifier))))
+    (select_item
+      (jinja_expression
+        (macro_call
+          (macro_call (jinja_attribute (identifier) (identifier)) (jinja_arguments (jinja_string)))
+          (jinja_arguments))))
+    (select_item
+      (jinja_expression
+        (macro_call (identifier) (jinja_arguments (jinja_keyword_argument (identifier) (number))))))
+    (select_item (jinja_expression (identifier)))))
+
+==================
+A half-typed call ends at its }}
+==================
+
+select {{ f( }}, {{ g(a, }} from t
+
+---
+
+(source_file
+  (select_clause
+    (select_item (jinja_expression (macro_call (identifier) (jinja_arguments))))
+    (select_item (jinja_expression (macro_call (identifier) (jinja_arguments (identifier))))))
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+Dollar strings and the {{ }} they hold; parameters unchanged
+==================
+
+select $$a {{ b }} c$$ as x, $fn$ select 1 $fn$ as y, $1 as p, $name as q, ${{ i }} as r
+
+---
+
+(source_file
+  (select_clause
+    (select_item (dollar_string (jinja_expression (identifier))) (alias (identifier)))
+    (select_item (dollar_string) (alias (identifier)))
+    (select_item (parameter) (alias (identifier)))
+    (select_item (parameter) (alias (identifier)))
+    (select_item (parameter (jinja_expression (identifier))) (alias (identifier)))))
+
+==================
+Raw, at a statement's level and in a string
+==================
+
+{% raw %}
+select {{ not_jinja }}
+{% endraw %}
+select '{% raw %}{{ x }}{% endraw %}' as s
+
+---
+
+(source_file
+  (jinja_raw)
+  (select_clause (select_item (string (jinja_raw)) (alias (identifier)))))
+
+==================
+Comments that hold {{ }}
+==================
+
+-- depends_on: {{ ref('x') }}
+-- {{ ref('a') }} and {{ ref('b') }}
+-- see {{ ref('c') }} for details
+/* uses {{ source('s', 't') }} */
+select 1 -- a plain comment's quote, '
+
+---
+
+(source_file
+  (templated_comment (jinja_expression (dbt_ref (jinja_arguments (jinja_string)))))
+  (templated_comment
+    (jinja_expression (dbt_ref (jinja_arguments (jinja_string))))
+    (jinja_expression (dbt_ref (jinja_arguments (jinja_string)))))
+  (templated_comment (jinja_expression (dbt_ref (jinja_arguments (jinja_string)))))
+  (templated_comment (jinja_expression (dbt_source (jinja_arguments (jinja_string) (jinja_string)))))
+  (select_clause (select_item (number)))
+  (comment))
+
+==================
+A string's -- and /* open no comment
+==================
+
+select '-- x' as a, 'b /* c' as b
+
+---
+
+(source_file
+  (select_clause
+    (select_item (string) (alias (identifier)))
+    (select_item (string) (alias (identifier)))))
+
+==================
+Skipped branches with trim marks, a loop's else, a separator
+==================
+
+select a {%- if x -%} , b {%- else -%} , c {%- endif %}
+  {% for c in cols %} , {{ c }} {% else %} , 0 {% endfor %}
+  , {% for c in cols %}{{ c }}{% if not loop.last %},{% endif %}{% endfor %}
+from t
+
+---
+
+(source_file
+  (select_clause
+    (select_item (column_reference (identifier)))
+    (jinja_tag)
+    (select_item (column_reference (identifier)))
+    (skipped_branch)
+    (jinja_tag)
+    (select_item (jinja_expression (identifier)))
+    (skipped_branch)
+    (jinja_tag)
+    (select_item (jinja_expression (identifier))))
+  (skipped_branch)
+  (jinja_tag)
+  (from_clause (relation (table_reference (identifier)))))
+
+==================
+Boundaries between statements
+==================
+
+{% macro m() %}select 1{% endmacro %}
+{%- set q -%}select 2{%- endset -%}
+
+---
+
+(source_file
+  (jinja_block_tag)
+  (select_clause (select_item (number)))
+  (jinja_block_tag)
+  (jinja_block_tag)
+  (select_clause (select_item (number)))
+  (jinja_block_tag))
+
+==================
+In an error region, a comment and a tag stay what they are
+==================
+
+select ) ( -- c
+{% if x %} ) ( from t
+
+---
+
+(source_file
+  (ERROR
+    (ERROR)
+    (comment)
+    (jinja_tag)
+    (ERROR)
+    (from_clause (relation (table_reference (identifier))))))

@@ -60,9 +60,13 @@ def variant(name: str, options: dict) -> Path:
              or any(s.stat().st_mtime > parser.stat().st_mtime for s in sources))
     if stale:
         (folder / "grammar.js").write_text(grammar)
-        family = "_snowflake" if options["family"] == "snowflake" else ""
+        snowflake = options["family"] == "snowflake"
+        name = "dbt_pragmatic" + ("_snowflake" if snowflake else "") + (
+            "" if options["jinja"] else "_plain")
         (folder / "src" / "scanner.c").write_text(
-            f"#define LANGUAGE dbt_pragmatic{family}\n#include \"scanner.h\"\n")
+            f"#define LANGUAGE {name}\n#define JINJA {int(options['jinja'])}\n"
+            f"#define NESTED_COMMENTS {int(not snowflake)}\n"
+            f"#define SNOWFLAKE {int(snowflake)}\n#include \"scanner.h\"\n")
         link = folder / "src" / "scanner.h"
         link.unlink(missing_ok=True)
         link.symlink_to(ROOT / "common" / "scanner.h")
