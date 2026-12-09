@@ -15,10 +15,13 @@ from {{ relation }}
 
 (source_file
   (select_clause
-    (jinja_tag)
+    (jinja_if_tag
+      (jinja_binary_expression
+        (jinja_binary_expression (identifier) (jinja_string))
+        (jinja_binary_expression (jinja_filter (identifier) (identifier)) (number))))
     (select_item (column_reference))
     (jinja_tag)
-    (jinja_tag)
+    (jinja_for_tag (identifier) (identifier))
     (select_item
       (cast_expression
         (jinja_expression (identifier))

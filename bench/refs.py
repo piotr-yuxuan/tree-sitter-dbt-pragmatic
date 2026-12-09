@@ -45,13 +45,17 @@ def classes(text: bytes, tree: tree_sitter.Tree) -> list[tuple[int, int, int]]:
     """Return the spans where a miss has a class, as (start, end, class).
 
     Class 1: a `{{ }}` inside one of TREE's comments; class 2: the head of
-    a tag of TEXT that the whitelist parses.
+    a tag of TEXT that the whitelist parses, outside a skipped branch, which
+    is never parsed.
     """
-    comments = [n for n in trees.nodes(tree) if n.type == "comment"]
-    spans = [(m.start(), m.end(), 1) for n in comments
+    nodes = list(trees.nodes(tree))
+    skipped = [(n.start_byte, n.end_byte) for n in nodes if n.type == "skipped_branch"]
+    spans = [(m.start(), m.end(), 1) for n in nodes if n.type == "comment"
              for m in EXPRESSION.finditer(text, n.start_byte, n.end_byte)]
-    spans.extend((tag.start(), tag.end(), 2) for tag in TAG.finditer(text)
-                 if HEAD.fullmatch(tag.group().decode(errors="replace")))
+    for tag in TAG.finditer(text):
+        head = HEAD.fullmatch(tag.group().decode(errors="replace"))
+        if head and not any(start <= tag.start() < end for start, end in skipped):
+            spans.append((tag.start(), tag.end(), 2))
     return spans
 
 

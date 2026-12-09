@@ -138,13 +138,13 @@ from t
 (source_file
   (select_clause
     (select_item (column_reference (identifier)))
-    (jinja_tag)
+    (jinja_if_tag (identifier))
     (select_item (column_reference (identifier)))
     (skipped_branch)
-    (jinja_tag)
+    (jinja_for_tag (identifier) (identifier))
     (select_item (jinja_expression (identifier)))
     (skipped_branch)
-    (jinja_tag)
+    (jinja_for_tag (identifier) (identifier))
     (select_item (jinja_expression (identifier))))
   (skipped_branch)
   (jinja_tag)
@@ -180,6 +180,6 @@ select ) ( -- c
   (ERROR
     (ERROR)
     (comment)
-    (jinja_tag)
+    (jinja_if_tag (identifier))
     (ERROR)
     (from_clause (relation (table_reference (identifier))))))

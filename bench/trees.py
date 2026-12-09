@@ -104,6 +104,7 @@ def measure(tree: tree_sitter.Tree) -> Measure:
     sums = {"loose": 0, "rest": 0, "structured": 0, "partly": 0, "opaque": 0}
     digest = hashlib.sha256()
     loose_end = -1  # where the outermost loose node seen ends
+    expression_end = -1  # where the outermost `{{ }}` seen ends
     for node in nodes(tree):
         if not node.is_named:
             continue
@@ -112,8 +113,9 @@ def measure(tree: tree_sitter.Tree) -> Measure:
             loose_end = node.end_byte
             stray = node.parent.type not in KEEPS_LOOSE
             sums["loose"] += (node.end_byte - node.start_byte) * stray
-        elif node.type == "jinja_rest":
+        elif node.type == "jinja_rest" and node.start_byte < expression_end:
             sums["rest"] += node.end_byte - node.start_byte
-        elif node.type == "jinja_expression" and clean:
-            sums[expression_kind(node)] += 1
+        elif node.type == "jinja_expression":
+            expression_end = max(expression_end, node.end_byte)
+            sums[expression_kind(node)] += clean
     return Measure(int(clean), *sums.values(), digest.hexdigest()[:12])
