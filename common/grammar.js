@@ -177,15 +177,22 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
         $.with_clause, $.select_clause, $.from_clause, $.join_clause,
         $.where_clause, $.group_by_clause, $.having_clause, $.qualify_clause,
         $.window_clause, $.order_by_clause, $.limit_clause, $.offset_clause,
-        $.set_operation, $.values_clause, $.command,
+        $.set_operation, $.values_clause, $.command, $.lateral_view_clause,
       ),
       with_clause: $ => clause(kw('with'), seq(optional(kw('recursive')), $._cte_list)),
       select_clause: $ => clause(kw('select'), seq(
+        // T-SQL's `top 10`, one token: `top` alone stays a column's name.
+        optional(alias(token(prec(1, /[tT][oO][pP]\s+\d+/)), 'top')),
         optional(choice(kw('distinct'), kw('all'), seq(kw('distinct on'), $.parenthesized_expression))),
         $._select_list,
       )),
       from_clause: $ => clause(kw('from'), seq($._relation_list, optional(seq(kw('using'), $._relation_list)))),
       join_clause: $ => clause(JOIN(), seq($.relation, optional($.join_condition))),
+      // Spark's and Hive's `lateral view explode(x) t as c`, after a relation.
+      lateral_view_clause: $ => clause(kw('lateral view'), seq(
+        optional(kw('outer')), $.function_call, optional(field('table', $.identifier)),
+        optional(seq(kw('as'), commaSep1(field('column', $.identifier)))),
+      )),
       where_clause: $ => clause(kw('where'), $._expression),
       group_by_clause: $ => clause(kw('group by'), choice(
         kw('all'), $._expression_list,
@@ -327,8 +334,14 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
 
       type: $ => prec.right(seq(
         field('name', choice(
-          kw('double precision'), kw('character varying'), kw('bit varying'),
+          kw('double precision'), kw('character varying'), kw('char varying'),
+          kw('nchar varying'), kw('bit varying'),
           seq($._name_part, repeat(seq('.', $._name_part))),
+          // Spark's and Databricks' types of elements, permissive:
+          // `array<string>`, `struct<a int, b array<string>>`, `map<k, v>`;
+          // Snowflake's `array` and `map(varchar, variant)` alone.
+          seq(choice(kw('array'), kw('struct'), kw('map')), optional(seq('<',
+            commaSep1(choice($.type, seq($.identifier, optional(':'), $.type))), '>'))),
         )),
         optional(seq('(', commaSep1(choice($.number, $.identifier)), ')')),
         repeat(choice(seq('[', optional($.number), ']'), kw('with time zone'), kw('without time zone'))),
@@ -367,7 +380,8 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       } : {}),
 
       function_call: $ => prec.right(SQL.call, seq(
-        field('function', choice($.column_reference, kw('replace'), kw('if'), kw('filter'))),
+        field('function', choice($.column_reference, kw('replace'), kw('if'), kw('filter'),
+          kw('trim'), kw('substring'))),
         '(', optional(field('arguments', $.arguments)), ')',
         optional(seq(kw('within group'), '(', $.order_by_clause, ')')),
         optional(seq(kw('filter'), '(', $.where_clause, ')')),
@@ -384,8 +398,12 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       _argument: $ => choice(
         $._expression,
         $.named_argument,
+        // A field named in a call, as BigQuery's struct(1 as a) and
+        // safe_cast(x as int64) have it.
+        $.aliased_argument,
         seq($._expression, kw('from'), $._expression, optional(seq(kw('for'), $._expression))),
       ),
+      aliased_argument: $ => seq(field('value', $._expression), kw('as'), field('alias', $._alias_name)),
       named_argument: $ => seq(field('name', $.identifier), choice('=>', ':='), field('value', $._expression)),
       extract_expression: $ => seq(kw('extract'), '(', field('field', $.identifier), kw('from'), field('value', $._expression), ')'),
       over_clause: $ => seq(kw('over'), choice($.identifier, seq('(', optional($._window_body), ')'))),
@@ -426,7 +444,9 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       } : {}),
       struct_entry: $ => seq(field('key', choice($.identifier, $.string)), ':', field('value', $._expression)),
       interval_expression: $ => prec.right(seq(
-        kw('interval'), choice($.string, $.number, ...J($.jinja_expression)), optional(field('unit', $.identifier)),
+        kw('interval'), choice($.string, $.number, ...J($.jinja_expression)),
+        // `day`, or a range of units, `day to minute`.
+        optional(seq(field('unit', $.identifier), optional(seq(kw('to'), field('unit', $.identifier))))),
       )),
       typed_literal: $ => prec(SQL.call, seq(field('type', $.identifier), field('value', $.string))),
 
@@ -445,7 +465,15 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
       _token_term: $ => choice(
         $.identifier, $.quoted_identifier, $.parameter, $.string,
         $.dollar_string, $.number, $.operator, ...OPERATORS, '.',
-        ...LOOSE_KEYWORDS.map(kw), ...J($.jinja_expression),
+        ...LOOSE_KEYWORDS.map(kw), alias($._keyword_call, $.function_call),
+        ...J($.jinja_expression, alias($._templated_parameter, $.parameter)),
+      ),
+      // The calls whose arguments hold `from`, a call in loose text too, where
+      // `(… from …)` would otherwise read as a from clause:
+      // `trim('"' from split(x, '.')[1])` in a macro's body.
+      _keyword_call: $ => seq(
+        field('function', choice(kw('trim'), kw('substring'))),
+        '(', optional(field('arguments', $.arguments)), ')',
       ),
       group: $ => choice(
         seq('(', optional($._content), ')'),
