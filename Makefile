@@ -7,13 +7,15 @@ TS ?= tree-sitter
 TS_VERSION := 0.27.1
 ABI := 15
 PARSERS := standard snowflake
+# The parsers that read Jinja, which the benchmark measures.
+JINJA := standard snowflake
 # Where `tree-sitter test` and `fuzz` compile the parsers: here, not ~/.cache.
 export TREE_SITTER_LIBDIR := $(CURDIR)/build/lib
 # A fixed seed, so that a failure can be replayed.
 export TREE_SITTER_SEED ?= 1
 LIZARD_DIRS := $(wildcard common bench else-view tests)
 
-.PHONY: generate test fuzz scanner lint check dist
+.PHONY: generate test fuzz scanner lint check dist bench
 
 generate:
 	@$(TS) --version | grep -qx 'tree-sitter $(TS_VERSION)' \
@@ -47,3 +49,14 @@ dist: generate
 	  tar -czhf dist/$(VERSION)/tree-sitter-$$n-src.tar.gz -C $$p \
 	    src/parser.c src/scanner.c src/scanner.h src/tree_sitter src/grammar.json src/node-types.json || exit 1; \
 	done
+
+# The benchmark, on $$DBT_PRAGMATIC_CORPUS and $$DBT_PRAGMATIC_FIRST_LISTS:
+# fails on a regression against bench/baseline/ that
+# bench/accepted-losses.tsv does not list.
+bench: generate
+	@mkdir -p build
+	@for p in $(JINJA); do \
+	  bench/run $$p > build/rows-$$p.tsv && bench/compare $$p build/rows-$$p.tsv || exit 1; \
+	  bench/first $$p 2>/dev/null || exit 1; \
+	done
+	@bench/slots
