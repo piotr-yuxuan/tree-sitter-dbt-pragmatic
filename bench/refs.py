@@ -6,7 +6,8 @@ Usage: bench/refs PARSER [TSV [DIR]]   (as bench/run)
 
 The grep is spike 4's: every `ref(…)` or `source(…)` on one line, a word
 boundary before. One it finds is missed when no `dbt_ref` or `dbt_source`
-node of the query's captures starts on its name. Prints on stdout:
+node of the query's captures starts on its name, or has its `ref` or
+`source` there, as `pkg.ref(…)` does. Prints on stdout:
 
     missed N
     missed_in_comments N   in the `{{ }}` of a `--` or `/* */` comment
@@ -63,6 +64,8 @@ def starts(query: tree_sitter.Query, tree: tree_sitter.Tree, text: bytes) -> set
     """Return where the captures of QUERY in TREE start, white space skipped.
 
     A node that starts on white space still names the reference after it.
+    A qualified one, `pkg.ref(…)`, starts on its object: where its `ref` or
+    `source` starts counts too, as the grep finds it there.
     """
     found = set()
     for nodes in tree_sitter.QueryCursor(query).captures(tree.root_node).values():
@@ -71,6 +74,8 @@ def starts(query: tree_sitter.Query, tree: tree_sitter.Tree, text: bytes) -> set
             while start < node.end_byte and text[start] in WHITE:
                 start += 1
             found.add(start)
+            found.update(child.start_byte for child in node.children
+                         if child.type in ("ref", "source"))
     return found
 
 
