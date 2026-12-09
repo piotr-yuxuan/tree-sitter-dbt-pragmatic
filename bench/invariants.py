@@ -6,8 +6,9 @@ Usage: bench/invariants PARSER [TSV [DIR]]   (as bench/run)
 
 Prints `violations N` on stdout; per node type, its count and a first
 example, `path:line:column`, on stderr. Left out: the root, which spans
-the whole file; ERROR nodes and nodes of no width (MISSING), which are not
-the grammar's.
+the whole file; nodes of no width (MISSING); ERROR nodes and the nodes that
+hold one, whose extent is error recovery's, not the grammar's (an unclosed
+string runs to the end of the file).
 """
 
 import sys
@@ -33,7 +34,7 @@ def main() -> int:
         text = (corpus / path).read_bytes()
         for node in trees.nodes(parser.parse(text)):
             start, end = node.start_byte, node.end_byte
-            if not node.is_named or node.is_error or start == end or not node.parent:
+            if not node.is_named or node.has_error or start == end or not node.parent:
                 continue
             if text[start] in WHITE or text[end - 1] in WHITE:
                 counts[node.type] += 1

@@ -82,8 +82,13 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
 
   // Jinja's strings, inside which `}}` closes nothing.
   const JSTRING = String.raw`'([^'\\]|\\[\s\S])*'|"([^"\\]|\\[\s\S])*"`;
+  // A run of SOLID atoms, and of white space between them: it starts and ends
+  // on a SOLID one, never on white space, which stays an extra (decision 17
+  // of plan 019: a token that may start on white space takes the space before
+  // the next token into that token).
+  const solid = (atom) => String.raw`(${atom})(\s*(${atom}))*`;
   // The opaque rest of an expression: anything up to `}}`.
-  const REST = new RegExp(String.raw`([^}'"]|\}[^}]|${JSTRING})+`);
+  const REST = new RegExp(solid(String.raw`[^\s}'"]|\}[^\s}]|\}\s+[^\s}]|${JSTRING}`));
   // The opaque rest of an argument: up to a comma or a closing bracket of the
   // list, brackets nested four deep at most.
   const ATOM = String.raw`[^,()\[\]{}'"]|${JSTRING}`;
@@ -92,7 +97,7 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
   const GROUP2 = group(String.raw`${ATOM}|,|${GROUP1}`);
   const GROUP3 = group(String.raw`${ATOM}|,|${GROUP2}`);
   const GROUP4 = group(String.raw`${ATOM}|,|${GROUP3}`);
-  const ARGUMENT_REST = new RegExp(String.raw`(${ATOM}|${GROUP4})+`);
+  const ARGUMENT_REST = new RegExp(solid(String.raw`[^\s,()\[\]{}'"]|${JSTRING}|${GROUP4}`));
   const EXPR_OPEN = /\{\{[-+]?/;
   const TAG_OPEN = alias(/\{%[-+]?/, '{%');
   const TAG_CLOSE = alias(/[-+]?%\}/, '%}');
@@ -472,7 +477,8 @@ module.exports = function dbtPragmatic({ family, jinja, heads }) {
           ),
           token(/--[^\n]*/),
         )
-        : token(choice(/--[^\n]*/, /\/\*[^*]*\*+([^\/*][^*]*\*+)*\//, ...IF(SNOWFLAKE, /\/\/[^\n]*/)))),
+        // A line comment ends before its trailing white space.
+        : token(choice(/--([^\n]*[^\s])?/, /\/\*[^*]*\*+([^\/*][^*]*\*+)*\//, ...IF(SNOWFLAKE, /\/\/([^\n]*[^\s])?/)))),
 
       // Jinja: tags and comments, extras; expressions, dbt's grammar.
 
