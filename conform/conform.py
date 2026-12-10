@@ -14,12 +14,18 @@ error, its column counted in characters from 1:
     PATH:LINE:COLUMN: SEVERITY: MESSAGE [RULE]
 
 It exits 1 if a line is a warning, else 0, and 2 on a usage or
-environment error. `rules` prints a line per rule: its id, class, severity
-and fix, apart by tabs. docs/reference/conform.md says more.
+environment error. `fix` edits what is mechanical and renders the same,
+prints a note per edit, then what `check` prints of the files as written,
+and exits as `check` would; with --diff, it prints a unified diff alone,
+writes nothing and exits as `check` would on the files as they are.
+--set-blocks also wraps a set block of text in `raw`. `rules` prints a line
+per rule: its id, class, severity and fix, apart by tabs.
+docs/reference/conform.md says more.
 """
 
 import argparse
 import ctypes
+import difflib
 import fnmatch
 import functools
 import json
@@ -94,6 +100,10 @@ DEFINITIONS = {b"macro": 1, b"endmacro": -1, b"test": 1, b"endtest": -1,
                b"snapshot": 1, b"endsnapshot": -1}
 # The class of a bracket whose two sides stand under different conditions.
 UNPAIRED = "benign or bug"
+# The class of a note that `fix` prints per edit.
+FIXED = "fixed"
+# The most edits `fix` makes to one file.
+MAX_EDITS = 10
 
 
 class DbtBlocks(jinja2.ext.Extension):
@@ -260,6 +270,7 @@ class Site:
         """Read SOURCE at PATH, whose tree with FAMILY is ROOT, a failing one."""
         self.source, self.path, self.root = source, path, root
         self.node = first_error(root)
+        self.family, self.parsers = family, parsers
         self.parser = parsers[family]
         self.other = parsers[OTHER[family]].parse(source).root_node
         # Snowflake's family fails where the standard one reads the file.
@@ -289,12 +300,15 @@ class Site:
         return pair(self.source, list(self.tree.find_all(nodes.AssignBlock)), starts)
 
     @functools.cached_property
-    def conditionals(self) -> dict[int, nodes.CondExpr]:
-        """Each `{{ a if c }}` whose `{{ }}` holds nothing else, by its start."""
+    def conditionals(self) -> dict[int, tuple[nodes.CondExpr, tree_sitter.Node]]:
+        """Each `{{ a if c }}` that holds nothing else, by its start.
+
+        Jinja2's `CondExpr`, and the grammar's `jinja_expression`.
+        """
         found = [n for n in nodes_of(self.root) if n.type == "jinja_conditional"]
         paired = pair(self.source, list(self.tree.find_all(nodes.CondExpr)),
                       [n.start_byte for n in found])
-        return {n.parent.start_byte: paired[n.start_byte] for n in found
+        return {n.parent.start_byte: (paired[n.start_byte], n.parent) for n in found
                 if n.start_byte in paired and n.parent.type == "jinja_expression"
                 and n.parent.named_children == [n]}
 
@@ -448,7 +462,7 @@ def judged(site: Site, rule: str, note: str, where: int,
             loops == ["first", "last"] and opener[2] == closer[2] != -1)):
         return matched(site, rule, note, where, "benign")
     return matched(site, rule, f"{note}; its two sides render under different"
-                   " conditions: render each branch", where, UNPAIRED)
+                   " conditions: render each branch", -1, UNPAIRED)
 
 
 def strings(node: nodes.CondExpr) -> list[tuple[str, bool]]:
@@ -549,8 +563,7 @@ def stray_closer(site: Site) -> Finding | None:
     """
     if "macros" not in PurePosixPath(site.path).parts:
         return None
-    strays = [u.start_byte for u in region(site)
-              if site.source.startswith((b"}", b"%}"), u.start_byte)]
+    strays = [u.start_byte for u in region(site) if u.type == "}"]
     outside = [s for s in strays if not sum(
         DEFINITIONS.get(t.word, 0) for t in site.words.values() if t.end <= s)]
     if not outside:
@@ -565,7 +578,7 @@ def bracket_in_string(site: Site) -> Finding | None:
     if bracket is None:
         return None
     found = [(start, (*polarity(node.test, holds=holds), site.condition_at(start)[2]))
-             for start, node in site.conditionals.items()
+             for start, (node, _) in site.conditionals.items()
              for value, holds in strings(node)
              if bracket.opened <= start < bracket.closed
              and bracket.sign * (value.count("(") - value.count(")")) > 0]
@@ -618,6 +631,94 @@ def bracket_in_else(site: Site) -> Finding | None:
                   (side, bracket.other)[::bracket.sign])
 
 
+def mark(text: bytes) -> bytes:
+    """Return the trim mark, `-` or `+`, that TEXT is, else nothing."""
+    return text if text in {b"-", b"+"} else b""
+
+
+def delete_closer(site: Site, where: int) -> tuple[int, int, bytes] | str:
+    """Delete the stray `}` at WHERE, and a `%` right before it."""
+    start = next((u.start_byte for u in site.units
+                  if u.type == "%" and u.end_byte == where), where)
+    return start, where + 1, b""
+
+
+def string_to_if(site: Site, where: int) -> tuple[int, int, bytes] | str:
+    """Write the `{{ 'a' if c else 'b' }}` at WHERE as an `if` block.
+
+    The value with the bracket goes first, in the branch that the parser
+    reads; the values are Jinja2's, decoded; the condition is the grammar's
+    text. Jinja2 must read the block as the expression's test and values,
+    as text: a value that holds a Jinja delimiter is refused.
+    """
+    node, unit = site.conditionals[where]
+    texts = [value for value, _ in strings(node)]
+    condition, test = unit.named_children[0].child_by_field_name("condition"), node.test
+    if node.expr2 is not None and texts[0].count("(") == texts[0].count(")") \
+            and isinstance(test, nodes.Not):
+        condition = condition.child_by_field_name("operand") or condition
+        test, texts = test.node, texts[::-1]
+    text = (b"{%" + mark(unit.children[0].text[2:]) + b" if " + condition.text
+            + b" %}" + "{% else %}".join(texts).encode() + b"{% endif "
+            + mark(unit.children[-1].text[:-2]) + b"%}")
+    branches = [[nodes.Output([nodes.TemplateData(t)])] if t else []
+                for t in [*texts, ""][:2]]
+    if template(text).body != [nodes.If(test, branches[0], [], branches[1])]:
+        return "Jinja2 reads the `if` block otherwise"
+    return unit.start_byte, unit.end_byte, text
+
+
+def swap_else(site: Site, where: int) -> tuple[int, int, bytes] | str:
+    """Swap the branches of the `if` block at WHERE, its `not` removed.
+
+    `{% if not c %}A{% else %}B{% endif %}` becomes
+    `{% if c %}B{% else %}A{% endif %}`; each branch keeps the trim marks
+    that touched it. Jinja2 must read the block as the same test, negated,
+    and the same branches, swapped.
+    """
+    node, block = next((n, b) for n, b in site.ifs if b.opening.start == where)
+    tags = [block.opening, block.branches[0], site.end_tag(block)]
+    lefts = [mark(site.source[t.start + 2:t.start + 3]) for t in tags]
+    rights = [mark(t.rest.rstrip()[-1:]) for t in tags]
+    words = tags[0].rest.rstrip().removesuffix(rights[0]).split(maxsplit=1)
+    negated = b"".join(words[1:]).strip() if words[:1] == [b"not"] else b""
+    first = site.source[tags[0].end:tags[1].start]
+    second = site.source[tags[1].end:tags[2].start]
+    text = (b"{%" + lefts[0] + b" if " + negated + b" " + rights[1] + b"%}" + second
+            + b"{%" + lefts[2] + b" else " + rights[0] + b"%}" + first
+            + b"{%" + lefts[1] + b" endif " + rights[2] + b"%}")
+    if not isinstance(node.test, nodes.Not) or template(text).body != [
+            nodes.If(node.test.node, node.else_, [], node.body)]:
+        return "the test is no `not c` whose `not` alone can be removed"
+    return tags[0].start, tags[2].end, text
+
+
+def wrap_raw(site: Site, where: int) -> tuple[int, int, bytes] | str:
+    """Wrap the body of the set block whose tag is at WHERE in `{% raw %}`.
+
+    Only a body of text, no Jinja and no comment, that ends at `endset`;
+    its white space stays outside, where the tags' trim marks reach it.
+    """
+    text, _ = body_text(site.sets[where])
+    tags = list(site.words.values())
+    index = tags.index(site.words[where])
+    end = tags[index + 1] if index + 1 < len(tags) else None
+    body = site.source[tags[index].end:end.start] if end else b""
+    if end is None or end.word != b"endset" or \
+            text.strip() != body.decode(errors="replace").strip():
+        return "the body holds Jinja or a comment"
+    start = tags[index].end + len(body) - len(body.lstrip())
+    stop = end.start - (len(body) - len(body.rstrip()))
+    return start, stop, b"{% raw %}" + site.source[start:stop] + b"{% endraw %}"
+
+
+# The fixes, by rule: each returns an edit, its range and text, or a refusal.
+FIXES: dict[str, Callable[[Site, int], tuple[int, int, bytes] | str]] = {
+    "stray-closer": delete_closer, "bracket-in-string": string_to_if,
+    "bracket-in-else": swap_else, "set-block-data": wrap_raw,
+}
+
+
 # The rules, tried in this order; the first that matches decides.
 RULES: dict[str, Rule] = {
     "jinja-floor-division": Rule("not to rewrite: grammar gap", "note", "no",
@@ -663,10 +764,51 @@ def examine(source: bytes, path: str, parsers: dict[str, tree_sitter.Parser],
     return None if site is None else classify(site)
 
 
+def guard(site: Site, edited: bytes, end: int) -> bool:
+    """Say whether an edit of SITE's file into EDITED, ending at END, is kept.
+
+    A family that read the file clean still does; with the project's
+    family, the first error, if any, starts at or after END.
+    """
+    after = {f: first_error(p.parse(edited).root_node) for f, p in site.parsers.items()}
+    other = OTHER[site.family]
+    broken = after[other] is not None and first_error(site.other) is None
+    early = after[site.family] is not None and after[site.family].start_byte < end
+    return not (broken or early)
+
+
+def repair(source: bytes, path: str, parsers: dict[str, tree_sitter.Parser],
+           family: str, *, set_blocks: bool) -> tuple[bytes, list[str]]:
+    """Return SOURCE at PATH fixed, and the note that `fix` prints per edit.
+
+    At most MAX_EDITS edits, each at the first error, each kept only if the
+    guard keeps it; set blocks are wrapped only with SET_BLOCKS.
+    """
+    skipped = set() if set_blocks else {"set-block-data"}
+    notes = []
+    for _ in range(MAX_EDITS):
+        site = read(source, path, parsers, family)
+        finding = None if site is None else classify(site)
+        if finding is None or finding.where < 0 or finding.rule in skipped:
+            break
+        edit = FIXES[finding.rule](site, finding.where)
+        if isinstance(edit, str):
+            break
+        start, end, text = edit
+        edited = source[:start] + text + source[end:]
+        if not guard(site, edited, start + len(text)):
+            break
+        source = edited
+        notes.append(report(path, source, finding._replace(klass=FIXED, offset=start)))
+    return source, notes
+
+
 def report(path: str, source: bytes, finding: Finding) -> str:
-    """Return the line that `check` prints for FINDING in SOURCE at PATH."""
+    """Return the line printed for FINDING in SOURCE at PATH, or for its fix."""
     rule = RULES[finding.rule]
     line, column = position(source, finding.offset)
+    if finding.klass == FIXED:
+        return f"{path}:{line}:{column}: note: fixed: {finding.note} [{finding.rule}]"
     return (f'{path}:{line}:{column}: {rule.severity}: {finding.klass}: {finding.note};'
             f' see "{rule.section}" in {HOWTO} [{finding.rule}]')
 
@@ -722,18 +864,34 @@ def walk(paths: list[Path], excludes: list[str]) -> list[Path]:
 
 
 def run(options: argparse.Namespace, parsers: dict[str, tree_sitter.Parser]) -> int:
-    """Check each file of OPTIONS; return 1 if a line is a warning, else 0."""
+    """Check or fix each file of OPTIONS; return 1 if a line is a warning, else 0.
+
+    `fix` writes its edits and prints a note per edit, then what `check`
+    prints; with --diff, it prints a unified diff alone and writes nothing.
+    """
     warned = False
     for path in walk(options.paths, options.exclude):
         try:
-            source = path.read_bytes()
+            before = path.read_bytes()
         except OSError as error:
             message = f"{path}: {error.strerror}"
             raise CommandError(message) from error
-        finding = examine(source, str(path), parsers, options.family)
-        if finding is not None:
-            sys.stdout.write(report(str(path), source, finding) + "\n")
-            warned |= RULES[finding.rule].severity == "warning"
+        after, notes = repair(before, str(path), parsers, options.family,
+                              set_blocks=options.set_blocks) \
+            if options.command == "fix" else (before, [])
+        if options.diff:
+            sys.stdout.writelines(difflib.unified_diff(
+                before.decode(errors="surrogateescape").splitlines(keepends=True),
+                after.decode(errors="surrogateescape").splitlines(keepends=True),
+                str(path), str(path)))
+            after, notes = before, []
+        elif after != before:
+            path.write_bytes(after)
+        finding = examine(after, str(path), parsers, options.family)
+        shown = [report(str(path), after, finding)] \
+            if finding and not options.diff else []
+        sys.stdout.writelines(f"{line}\n" for line in notes + shown)
+        warned |= finding is not None and RULES[finding.rule].severity == "warning"
     return int(warned)
 
 
@@ -748,13 +906,20 @@ def main(argv: list[str] | None = None,
     parser = argparse.ArgumentParser(prog="conform.py",
                                      description=__doc__.split("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("check", parents=[common])
+    commands.add_parser("check", parents=[common]).set_defaults(
+        set_blocks=False, diff=False)
+    fix = commands.add_parser("fix", parents=[common])
+    fix.add_argument("--set-blocks", action="store_true")
+    fix.add_argument("--diff", action="store_true")
     commands.add_parser("rules")
     options = parser.parse_args(argv)
     if options.command == "rules":
         for name, rule in RULES.items():
             sys.stdout.write(f"{name}\t{rule.klass}\t{rule.severity}\t{rule.fix}\n")
         return 0
+    if options.command == "fix" and any("dbt_packages" in p.parts
+                                        for p in options.paths):
+        parser.error("fix edits no file under dbt_packages/, which dbt deps rewrites")
     try:
         return run(options, parsers or libraries(options.library_dir))
     except CommandError as error:
