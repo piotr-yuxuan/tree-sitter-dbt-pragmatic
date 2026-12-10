@@ -141,5 +141,176 @@ class Skeleton(unittest.TestCase):
             self.assertIn(fields[2], {"note", "warning"})
 
 
+# The how-to's examples, as the probe wrote them in its synthetic inputs.
+FLOOR = "{% macro m(n) %}{% set half = n // 2 %}select {{ half }} as h{% endmacro %}\n"
+ESCAPE = ("{% macro m() %}select * from t where a like 'x%' escape '\\'"
+          "{% endmacro %}\n")
+GRANT = """{% macro grant_it(relation) %}
+grant select on all tables in schema {{ relation.schema }} to role reporter;
+{% endmacro %}
+"""
+FIXTURE = """{% set actual = my_pkg.generate_sql('orders') %}
+{% set expected %}
+select * from 'raw'.'orders'
+{% endset %}
+{{ assert_equal(actual | trim, expected | trim) }}
+"""
+PROSE = """{% macro w() %}
+{% set msg %}
+The macro cannot be used with ephemeral models, as it relies on the information schema.
+{% endset %}
+{% do log(msg) %}
+{% endmacro %}
+"""
+STRING = """{{ 'with unioned as (' if sources | length > 1 }}
+select id from a
+{% if sources | length > 1 %}) select * from unioned{% endif %}
+"""
+STRING_UNPAIRED = """{{ 'with unioned as (' if var('many') }}
+select id from a
+{% if var('several') %}) select * from unioned{% endif %}
+"""
+ELSE = """{% for c in columns %}
+  {% if loop.first %}with checks as ({% endif %}
+  select '{{ c }}' as column_name
+  {% if not loop.last %}union all{% else %}) select * from checks{% endif %}
+{% endfor %}
+"""
+ELSE_UNPAIRED = """select * from (
+{% if not var('x') %}select 1 as a{% else %}select 2 as a) w{% endif %}
+"""
+
+
+def found(text: str, path: str = "models/m.sql",
+          family: str = "standard") -> conform.Finding | None:
+    """Return the finding of TEXT at PATH, read with FAMILY."""
+    return conform.examine(text.encode(), path, PARSERS, family)
+
+
+def rule_of(text: str, path: str = "models/m.sql", family: str = "standard") -> str:
+    """Return the rule of TEXT's finding at PATH with FAMILY, or "clean"."""
+    finding = found(text, path, family)
+    return finding.rule if finding else "clean"
+
+
+class Rules(unittest.TestCase):
+    """Each rule on an example of the how-to that it matches, and a near miss."""
+
+    def test_rules_table(self) -> None:
+        """The ten rules of decision 3, in order, with their severities."""
+        _, output = run("rules")
+        rows = [line.split("\t") for line in output.splitlines()]
+        self.assertEqual([(r[0], r[2]) for r in rows], [
+            ("jinja-floor-division", "note"), ("dialect-escape", "note"),
+            ("statement", "note"), ("grammar-gap", "note"), ("fixture", "note"),
+            ("set-block-data", "note"), ("stray-closer", "warning"),
+            ("bracket-in-string", "warning"), ("bracket-in-else", "warning"),
+            ("unknown", "warning")])
+
+    def test_rule_jinja_floor_division(self) -> None:
+        """Jinja's `//`, a comment to Snowflake's family; standard reads it."""
+        self.assertEqual(rule_of(FLOOR, "macros/m.sql", "snowflake"),
+                         "jinja-floor-division")
+        self.assertEqual(rule_of("{% macro m(n) %}select {{ n // 60 }} as minutes"
+                                 " from t{% endmacro %}\n", "macros/m.sql",
+                                 "snowflake"), "jinja-floor-division")
+        self.assertEqual(rule_of(FLOOR, "macros/m.sql", "standard"), "clean")
+
+    def test_rule_dialect_escape(self) -> None:
+        """A backslash in a string: an escape to Snowflake's family only."""
+        self.assertEqual(rule_of(ESCAPE, "macros/m.sql", "snowflake"), "dialect-escape")
+        self.assertEqual(rule_of(ESCAPE, "macros/m.sql", "standard"), "clean")
+        # The other way round, a standard project read as standard: no
+        # dialect rule hides a file that Snowflake's family would read.
+        self.assertEqual(rule_of("select 'a\\'b' as c from t\n"), "unknown")
+
+    def test_rule_statement(self) -> None:
+        """A statement other than a query: a `grant`; a query with a typo is not."""
+        self.assertEqual(rule_of(GRANT, "macros/g.sql"), "statement")
+        self.assertEqual(rule_of(GRANT, "macros/g.sql", "snowflake"), "statement")
+        self.assertNotEqual(rule_of("select a,, b from t\n"), "statement")
+
+    def test_rule_grammar_gap(self) -> None:
+        """Valid SQL the grammar lacks; a doubled `and` is no gap."""
+        fetch = "select id from {{ ref('a') }} order by id fetch first 10 rows only\n"
+        top = "select top (10) coalesce(a, b) as c from {{ ref('a') }}\n"
+        for text in [fetch, top]:
+            self.assertEqual(rule_of(text), "grammar-gap", text)
+        self.assertEqual(rule_of("select * from t where a = {{ var('x') }} and and"
+                                 " b = 1\n"), "unknown")
+
+    def test_rule_fixture(self) -> None:
+        """An asserted set block of SQL in a test; the same text in a model is not."""
+        self.assertEqual(rule_of(FIXTURE, "tests/test_generated.sql"), "fixture")
+        self.assertNotEqual(rule_of(FIXTURE, "models/generated.sql"), "fixture")
+
+    def test_rule_set_block_data(self) -> None:
+        """Prose in a set block; a set block of SQL with a typo is not data."""
+        self.assertEqual(rule_of(PROSE, "macros/w.sql"), "set-block-data")
+        self.assertEqual(rule_of("{% macro cols() %}{% set cols %}a, b) c{% endset %}"
+                                 "{{ return(cols) }}{% endmacro %}\n", "macros/c.sql"),
+                         "unknown")
+
+    def test_rule_stray_closer(self) -> None:
+        """A `}` or `%}` after a tag outside any macro; in a model it renders."""
+        finding = found(STRAY, "macros/a.sql")
+        self.assertEqual((finding.rule, finding.where), ("stray-closer", 37))
+        percent = ("{#- Counts -#}\n\n{% macro row_count(relation) %}select count(*)"
+                   " from {{ relation }}{% endmacro %}\n\n{#- Sizes -#}%}\n\n"
+                   "{% macro size(relation) %}select sum(bytes) from {{ relation }}"
+                   "{% endmacro %}\n")
+        self.assertEqual(rule_of(percent, "macros/r.sql"), "stray-closer")
+        self.assertEqual(rule_of("select {{ ref('a') }}} as x\n"), "unknown")
+
+    def test_rule_bracket_in_string(self) -> None:
+        """A `(` in `{{ '… (' if c }}`, its `)` under the same condition."""
+        finding = found(STRING)
+        self.assertEqual((finding.rule, finding.klass, finding.where),
+                         ("bracket-in-string", "benign", 0))
+        close = """{% for t in tables %}
+{% if loop.first %}select * from ({% endif %}
+select id from {{ t }}
+{{ 'union all' if not loop.last else ') u' }}
+{% endfor %}
+"""
+        self.assertEqual(found(close)[:2], ("bracket-in-string", "benign"))
+        self.assertEqual(rule_of("select * from (select 1 as a\n"), "unknown")
+
+    def test_rule_bracket_in_else(self) -> None:
+        """A `)` in an `else` branch, which the parser skips."""
+        finding = found(ELSE)
+        self.assertEqual(finding[:2], ("bracket-in-else", "benign"))
+        self.assertEqual(finding.where, ELSE.index("{% if not loop.last"))
+        wrap = """select * from {% if var('wrap') %}({% endif %}
+  select 1 as a
+{% if not var('wrap') %} {% else %}) w{% endif %}
+"""
+        self.assertEqual(found(wrap)[:2], ("bracket-in-else", "benign"))
+        self.assertEqual(rule_of("select * from (\n{% if not var('x') %}select 1 as a"
+                                 "{% else %}select 2 as a{% endif %}\n"), "unknown")
+
+    def test_bracket_paired_and_not(self) -> None:
+        """A bracket whose other side stands under another condition: benign or bug."""
+        self.assertEqual(found(STRING_UNPAIRED)[:2],
+                         ("bracket-in-string", "benign or bug"))
+        self.assertEqual(found(ELSE_UNPAIRED)[:2], ("bracket-in-else", "benign or bug"))
+
+    def test_rule_unknown(self) -> None:
+        """No rule: unknown, at the first error; a kind the plan cut is unknown."""
+        text = "select * from {{ ref('payments') }}\n{{ live_only() }}\nand not d\n"
+        finding = found(text)
+        self.assertEqual(finding.rule, "unknown")
+        error = conform.first_error(PARSERS["standard"].parse(text.encode()).root_node)
+        self.assertEqual(finding.offset, error.start_byte)
+
+    def test_join_two_expressions_on_a_line(self) -> None:
+        """Beside a `{{ config() }}` or another conditional, the string is found."""
+        for head in ["{{ config(materialized='view') }} ", "{{ 'x' if many }} "]:
+            text = head + STRING.replace("sources | length > 1", "many")
+            finding = found(text)
+            self.assertEqual((finding.rule, finding.klass, finding.where),
+                             ("bracket-in-string", "benign", len(head)), head)
+
+
 if __name__ == "__main__":
     unittest.main()
