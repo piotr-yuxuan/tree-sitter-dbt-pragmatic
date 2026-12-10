@@ -27,6 +27,8 @@ import tree_sitter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "conform"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "else-view"))
+import else_view
 import projects
 import trees
 
@@ -157,28 +159,76 @@ def units(source: bytes) -> Units:
                  [m.start() for m in SELECT.finditer(text)])
 
 
-def gaps(root: tree_sitter.Node, *, jinja: bool) -> tuple[list[int], list[int]]:
-    """Return the starts of ROOT's gaps in order, and the furthest end so far.
+def spans(root: tree_sitter.Node, *, jinja: bool) -> list[tuple[int, int]]:
+    """Return the spans of ROOT's ERROR and MISSING nodes, and with JINJA stray text.
 
-    A gap is an ERROR or MISSING node; with JINJA, our grammars', a skipped
-    branch or a stray `loose` node too. A MISSING node, of no width, spans
-    the bytes on both sides of it, so that it touches its line at a line's end.
+    Stray text is a `loose` node of our grammars, not a command's or a set
+    operation's. A MISSING node, of no width, spans the bytes on both sides
+    of it, so that it touches its line at a line's end.
     """
-    spans = sorted((n.start_byte - n.is_missing, max(n.end_byte, n.start_byte + 1))
-                   for n in trees.nodes(root)
-                   if n.is_error or n.is_missing or (jinja and (
-                       n.type == "skipped_branch" or (
-                           n.type == "loose"
-                           and n.parent.type not in trees.KEEPS_LOOSE))))
-    reach = itertools.accumulate((end for _, end in spans), max)
-    return [start for start, _ in spans], list(reach)
+    return [(n.start_byte - n.is_missing, max(n.end_byte, n.start_byte + 1))
+            for n in trees.nodes(root)
+            if n.is_error or n.is_missing or (
+                jinja and n.type == "loose" and n.parent.type not in trees.KEEPS_LOOSE)]
 
 
-def touched(found: tuple[list[int], list[int]], start: int, end: int) -> bool:
-    """Say whether a gap of FOUND touches the span [START, END)."""
-    starts, reach = found
-    index = bisect.bisect_left(starts, max(end, start + 1))
-    return index > 0 and reach[index - 1] > start
+def skipped(root: tree_sitter.Node) -> list[tuple[int, int]]:
+    """Return the spans of ROOT's skipped branches, which the parser leaves unparsed."""
+    return [(n.start_byte, n.end_byte) for n in trees.nodes(root)
+            if n.type == "skipped_branch"]
+
+
+class Reading(NamedTuple):
+    """What a grammar reads of a file.
+
+    The starts of its gaps in order and the furthest end reached so far;
+    the spans of its first parse's skipped branches, and the tree that
+    reads them, the else view's.
+    """
+
+    starts: list[int]
+    reach: list[int]
+    hidden: list[tuple[int, int]]
+    view: tree_sitter.Node
+
+
+def reading(root: tree_sitter.Node, view: tree_sitter.Node,
+            unshown: list[tuple[int, int]], *, jinja: bool) -> Reading:
+    """Return what ROOT reads, its skipped branches read by VIEW.
+
+    VIEW is the else view's tree, which leaves out the bytes of UNSHOWN. In
+    a skipped branch of ROOT, the gaps are VIEW's: its errors and stray
+    text, its own skipped branches, and what it leaves out, as an `elif`
+    branch.
+    """
+    hidden = skipped(root)
+    unseen = [*spans(view, jinja=jinja), *skipped(view), *unshown] if hidden else []
+    clipped = [(max(a, s), min(b, e)) for a, b in unseen for s, e in hidden
+               if a < e and s < b]
+    found = sorted([*spans(root, jinja=jinja), *clipped])
+    reach = itertools.accumulate((end for _, end in found), max)
+    return Reading([start for start, _ in found], list(reach), hidden, view)
+
+
+def else_reading(source: bytes, parser: tree_sitter.Parser
+                 ) -> tuple[tree_sitter.Node, list[tuple[int, int]]]:
+    """Return the else view's tree of SOURCE by PARSER, and what it leaves out.
+
+    Each cut of docs/else-view.md, from a block's opening tag to its `else`
+    tag, but for that tag, which is structure rather than text left unread.
+    """
+    blocks = else_view.blocks(else_view.tags(source), len(source))
+    cut = else_view.cuts(blocks)
+    starts = {tag.end: tag.start for block in blocks for tag in block.branches
+              if tag.word == b"else"}
+    tree = parser.parse(else_view.blank(source, cut)).root_node
+    return tree, [(start, starts[end]) for start, end in cut]
+
+
+def touched(seen: Reading, start: int, end: int) -> bool:
+    """Say whether a gap of SEEN touches the span [START, END)."""
+    index = bisect.bisect_left(seen.starts, max(end, start + 1))
+    return index > 0 and seen.reach[index - 1] > start
 
 
 def clear(node: tree_sitter.Node | None) -> bool:
@@ -214,23 +264,27 @@ def query(root: tree_sitter.Node, at: int, *, external: bool) -> bool:
 READERS = {"ctes": cte, "queries": query}
 
 
-def read(found: Units, root: tree_sitter.Node, *,
-         external: bool) -> dict[str, tuple[int, int]]:
-    """Return per unit the units read in ROOT and the units present, FOUND.
+def read(found: Units, root: tree_sitter.Node, *, external: bool,
+         view: tree_sitter.Node | None = None,
+         unshown: list[tuple[int, int]] = ()) -> dict[str, tuple[int, int]]:
+    """Return per unit the units read and the units present, FOUND.
 
-    EXTERNAL for tree-sitter-sql, whose gaps are ERROR and MISSING only.
+    ROOT is the first parse; VIEW the else view's, which leaves UNSHOWN
+    out, reads its skipped branches; without VIEW, they are unread.
+    EXTERNAL for tree-sitter-sql, which has no stray text.
     """
-    holes = gaps(root, jinja=not external)
+    seen = reading(root, root if view is None else view, unshown, jinja=not external)
     counts = {"files": (int(not root.has_error), 1),
-              "lines": (sum(not touched(holes, a, b) for a, b in found.lines),
+              "lines": (sum(not touched(seen, a, b) for a, b in found.lines),
                         len(found.lines))}
     if found.macros is None:
         return counts
-    counts["macros"] = (sum(not touched(holes, a, b) for a, b in found.macros),
+    counts["macros"] = (sum(not touched(seen, a, b) for a, b in found.macros),
                         len(found.macros))
     for unit, reader in READERS.items():
         hits = getattr(found, unit)
-        counts[unit] = (sum(reader(root, at, external=external) for at in hits),
+        counts[unit] = (sum(reader(seen.view if any(s <= at < e for s, e in seen.hidden)
+                                   else root, at, external=external) for at in hits),
                         len(hits))
     return counts
 
@@ -287,7 +341,9 @@ def row(item: tuple[Path, str]) -> tuple[bool, dict[tuple[str, str], dict]]:
             if text not in found:
                 found[text] = units(text)
             tree = _parsers[family].parse(text).root_node
-            out[family, column] = read(found[text], tree, external=False)
+            view, unshown = else_reading(text, _parsers[family])
+            out[family, column] = read(found[text], tree, external=False,
+                                       view=view, unshown=unshown)
     return found[source].macros is None, out
 
 

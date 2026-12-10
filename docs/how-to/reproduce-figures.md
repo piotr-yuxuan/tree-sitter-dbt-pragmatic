@@ -39,7 +39,8 @@ first: the shell's `-rpath` of its own output folder splits at the space.
    ```
 
 4. Count. `bench/support` builds the libraries it needs, then reads every
-   file with every grammar, four workers at a time, in about 20 seconds:
+   file with every grammar, and the else view of each Jinja parser, four
+   workers at a time, in about 15 seconds:
 
    ```bash
    bench/support ~/.cache/tree-sitter-dbt-pragmatic/corpus ~/.cache/tree-sitter-dbt-pragmatic/heldout ~/.cache/tree-sitter-dbt-pragmatic/grammars/DerekStride__tree-sitter-sql
@@ -55,40 +56,40 @@ first: the shell's `-rpath` of its own output folder splits at the space.
 | Unit    | Count   | tree-sitter-sql | plain          | as is           | `fix`           | `fix --set-blocks` |
 |---------|--------:|----------------:|---------------:|----------------:|----------------:|-------------------:|
 | Files   | 2,616   | 41 (1.6%)       | 865 (33.1%)    | 2,602 (99.5%)   | 2,604 (99.5%)   | 2,605 (99.6%)      |
-| Lines   | 126,237 | 18,822 (14.9%)  | 24,289 (19.2%) | 117,258 (92.9%) | 117,295 (92.9%) | 117,306 (92.9%)    |
-| Macros  | 2,359   | 6 (0.3%)        | 9 (0.4%)       | 1,856 (78.7%)   | 1,867 (79.1%)   | 1,867 (79.1%)      |
-| CTEs    | 4,413   | 1,424 (32.3%)   | 2,677 (60.7%)  | 4,382 (99.3%)   | 4,382 (99.3%)   | 4,382 (99.3%)      |
-| Queries | 7,265   | 2,856 (39.3%)   | 2,950 (40.6%)  | 7,062 (97.2%)   | 7,062 (97.2%)   | 7,062 (97.2%)      |
+| Lines   | 126,237 | 18,567 (14.7%)  | 24,282 (19.2%) | 121,598 (96.3%) | 121,635 (96.4%) | 121,646 (96.4%)    |
+| Macros  | 2,359   | 6 (0.3%)        | 9 (0.4%)       | 2,023 (85.8%)   | 2,034 (86.2%)   | 2,034 (86.2%)      |
+| CTEs    | 4,413   | 1,424 (32.3%)   | 2,677 (60.7%)  | 4,408 (99.9%)   | 4,408 (99.9%)   | 4,408 (99.9%)      |
+| Queries | 7,265   | 2,856 (39.3%)   | 2,950 (40.6%)  | 7,151 (98.4%)   | 7,151 (98.4%)   | 7,151 (98.4%)      |
 
 ### Tuned, Snowflake family
 
 | Unit    | Count   | tree-sitter-sql | plain          | as is           | `fix`           | `fix --set-blocks` |
 |---------|--------:|----------------:|---------------:|----------------:|----------------:|-------------------:|
 | Files   | 2,616   | 41 (1.6%)       | 865 (33.1%)    | 2,602 (99.5%)   | 2,604 (99.5%)   | 2,605 (99.6%)      |
-| Lines   | 126,237 | 18,822 (14.9%)  | 24,288 (19.2%) | 117,258 (92.9%) | 117,295 (92.9%) | 117,306 (92.9%)    |
-| Macros  | 2,359   | 6 (0.3%)        | 9 (0.4%)       | 1,856 (78.7%)   | 1,867 (79.1%)   | 1,867 (79.1%)      |
-| CTEs    | 4,413   | 1,424 (32.3%)   | 2,677 (60.7%)  | 4,382 (99.3%)   | 4,382 (99.3%)   | 4,382 (99.3%)      |
-| Queries | 7,265   | 2,856 (39.3%)   | 2,950 (40.6%)  | 7,062 (97.2%)   | 7,062 (97.2%)   | 7,062 (97.2%)      |
+| Lines   | 126,237 | 18,567 (14.7%)  | 24,281 (19.2%) | 121,598 (96.3%) | 121,635 (96.4%) | 121,646 (96.4%)    |
+| Macros  | 2,359   | 6 (0.3%)        | 9 (0.4%)       | 2,023 (85.8%)   | 2,034 (86.2%)   | 2,034 (86.2%)      |
+| CTEs    | 4,413   | 1,424 (32.3%)   | 2,677 (60.7%)  | 4,408 (99.9%)   | 4,408 (99.9%)   | 4,408 (99.9%)      |
+| Queries | 7,265   | 2,856 (39.3%)   | 2,950 (40.6%)  | 7,151 (98.4%)   | 7,151 (98.4%)   | 7,151 (98.4%)      |
 
 ### Held out, standard family
 
 | Unit    | Count  | tree-sitter-sql | plain        | as is          | `fix`                  | `fix --set-blocks`     |
 |---------|-------:|----------------:|-------------:|---------------:|-----------------------:|-----------------------:|
 | Files   | 926    | 12 (1.3%)       | 289 (31.2%)  | 904 (97.6%)    | 907 (97.9%)            | 908 (98.1%)            |
-| Lines   | 69,408 | 3,156 (4.5%)    | 4,786 (6.9%) | 57,127 (82.3%) | 57,151 (82.3%)         | 57,223 (82.4%)         |
-| Macros  | 1,594  | 0 (0.0%)        | 10 (0.6%)    | 855 (53.6%)    | 855 (53.6%)            | 856 (53.7%)            |
-| CTEs    | 1,827  | 167 (9.1%)      | 359 (19.6%)  | 1,739 (95.2%)  | 1,742 of 1,829 (95.2%) | 1,742 of 1,829 (95.2%) |
-| Queries | 3,491  | 712 (20.4%)     | 647 (18.5%)  | 3,161 (90.5%)  | 3,165 (90.7%)          | 3,166 (90.7%)          |
+| Lines   | 69,408 | 3,104 (4.5%)    | 4,782 (6.9%) | 62,760 (90.4%) | 62,771 (90.4%)         | 62,847 (90.5%)         |
+| Macros  | 1,594  | 0 (0.0%)        | 10 (0.6%)    | 1,077 (67.6%)  | 1,077 (67.6%)          | 1,078 (67.6%)          |
+| CTEs    | 1,827  | 167 (9.1%)      | 359 (19.6%)  | 1,789 (97.9%)  | 1,791 of 1,829 (97.9%) | 1,791 of 1,829 (97.9%) |
+| Queries | 3,491  | 712 (20.4%)     | 647 (18.5%)  | 3,301 (94.6%)  | 3,303 (94.6%)          | 3,304 (94.6%)          |
 
 ### Held out, Snowflake family
 
 | Unit    | Count  | tree-sitter-sql | plain        | as is          | `fix`                  | `fix --set-blocks`     |
 |---------|-------:|----------------:|-------------:|---------------:|-----------------------:|-----------------------:|
 | Files   | 926    | 12 (1.3%)       | 288 (31.1%)  | 888 (95.9%)    | 891 (96.2%)            | 892 (96.3%)            |
-| Lines   | 69,408 | 3,156 (4.5%)    | 4,860 (7.0%) | 55,153 (79.5%) | 55,177 (79.5%)         | 55,249 (79.6%)         |
-| Macros  | 1,594  | 0 (0.0%)        | 10 (0.6%)    | 836 (52.4%)    | 836 (52.4%)            | 837 (52.5%)            |
-| CTEs    | 1,827  | 167 (9.1%)      | 360 (19.7%)  | 1,634 (89.4%)  | 1,637 of 1,829 (89.5%) | 1,637 of 1,829 (89.5%) |
-| Queries | 3,491  | 712 (20.4%)     | 650 (18.6%)  | 3,046 (87.3%)  | 3,050 (87.4%)          | 3,051 (87.4%)          |
+| Lines   | 69,408 | 3,104 (4.5%)    | 4,856 (7.0%) | 60,482 (87.1%) | 60,493 (87.2%)         | 60,569 (87.3%)         |
+| Macros  | 1,594  | 0 (0.0%)        | 10 (0.6%)    | 1,054 (66.1%)  | 1,054 (66.1%)          | 1,055 (66.2%)          |
+| CTEs    | 1,827  | 167 (9.1%)      | 360 (19.7%)  | 1,684 (92.2%)  | 1,686 of 1,829 (92.2%) | 1,686 of 1,829 (92.2%) |
+| Queries | 3,491  | 712 (20.4%)     | 650 (18.6%)  | 3,186 (91.3%)  | 3,188 (91.3%)          | 3,189 (91.3%)          |
 
 ## The units
 
@@ -119,11 +120,16 @@ the tags alone. SQL comments and strings stay in the text, so a unit there
 is read by no grammar.
 
 A *gap* is an ERROR or MISSING node and, in this repository's grammars, a
-stray `loose` node (not a command's or a set operation's) or a
-`skipped_branch`, an `else` branch that the parser leaves unparsed. A file
-is read when its tree holds no ERROR or MISSING node; a line or a macro
-when no gap touches it; a CTE when a `cte` is named where it starts, and a
-query when its `select` opens a select clause, neither under an ERROR.
+stray `loose` node (not a command's or a set operation's). The parser
+skips each `else` or `elif` branch, a `skipped_branch`, unparsed; there,
+the second reading of [the else view](../else-view.md) is counted
+instead: its own gaps and skipped branches, and what it leaves out, from
+a block's opening tag to its `else` tag, so an `elif` branch, are gaps.
+A file is read when its first tree holds no ERROR or MISSING node; a line
+or a macro when no gap touches it; a CTE when a `cte` is named where it
+starts, and a query when its `select` opens a select clause, neither
+under an ERROR, in the first tree or, in a skipped branch, the else
+view's.
 
 ## The columns
 
@@ -132,7 +138,8 @@ query when its `select` opens a select clause, neither under an ERROR.
   `keyword_select` in `select`.
 - *plain*: this repository's plain parser of the family, `plain/` or
   `snowflake-plain/`, which reads Jinja as SQL too.
-- *as is*: the family's Jinja parser, on the files as they are.
+- *as is*: the family's Jinja parser, on the files as they are, with
+  the else view for the branches it skips.
 - *`fix`* and *`fix --set-blocks`*: the same on each file as `conform`'s
   `fix` leaves it, with the family. `fix` turns strings into text, which
   can hold units: a cell whose total is not Count's says it, `N of M`.
