@@ -342,6 +342,15 @@ select 1
                              ("bracket-in-string", "benign or bug"), opening)
             self.assertEqual(fixed(text), text, opening)
 
+    def test_loop_ends_need_a_loop(self) -> None:
+        """`loop.first` and `loop.last` pair a bracket inside a `for` only."""
+        text = """{{ 'with x as (' if loop.first }}select 1
+{% if loop.last %}) select 2{% endif %}
+"""
+        looped = "{% for t in ts %}" + text + "{% endfor %}\n"
+        self.assertEqual(found(looped)[:2], ("bracket-in-string", "benign"))
+        self.assertEqual(found(text)[:2], ("bracket-in-string", "benign or bug"))
+
     def test_rule_unknown(self) -> None:
         """No rule: unknown, at the first error; a kind the plan cut is unknown."""
         text = "select * from {{ ref('payments') }}\n{{ live_only() }}\nand not d\n"

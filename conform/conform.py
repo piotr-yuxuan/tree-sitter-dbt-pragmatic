@@ -455,17 +455,17 @@ def bracket_error(site: Site) -> Bracket | None:
 
 
 def judged(site: Site, rule: str, note: str, where: int,
-           sides: tuple[tuple, tuple]) -> Finding:
+           sides: tuple[tuple | EllipsisType, tuple | EllipsisType]) -> Finding:
     """Return RULE's finding for a bracket whose `(` and `)` render under SIDES.
 
     Paired, benign: the same conditions, every `if` and `for` around each,
-    or the same but for `loop.first` and `loop.last` innermost. Otherwise
-    the how-to's "benign or bug".
+    or the same but for `loop.first` and `loop.last` innermost, inside a
+    `for`. Otherwise the how-to's "benign or bug".
     """
     opener, closer = sides
     known = Ellipsis not in sides
     ends = known and opener[-1:] + closer[-1:] == LOOP_ENDS \
-        and opener[:-1] == closer[:-1]
+        and opener[:-1] == closer[:-1] and any(isinstance(c, int) for c in opener)
     if known and (opener == closer or ends):
         return matched(site, rule, note, where, "benign")
     return matched(site, rule, f"{note}; its two sides render under different"
