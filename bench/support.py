@@ -18,6 +18,7 @@ import bisect
 import itertools
 import re
 import sys
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
@@ -193,7 +194,7 @@ class Reading(NamedTuple):
 
 
 def reading(root: tree_sitter.Node, view: tree_sitter.Node,
-            unshown: list[tuple[int, int]], *, jinja: bool) -> Reading:
+            unshown: Sequence[tuple[int, int]], *, jinja: bool) -> Reading:
     """Return what ROOT reads, its skipped branches read by VIEW.
 
     VIEW is the else view's tree, which leaves out the bytes of UNSHOWN. In
@@ -266,7 +267,7 @@ READERS = {"ctes": cte, "queries": query}
 
 def read(found: Units, root: tree_sitter.Node, *, external: bool,
          view: tree_sitter.Node | None = None,
-         unshown: list[tuple[int, int]] = ()) -> dict[str, tuple[int, int]]:
+         unshown: Sequence[tuple[int, int]] = ()) -> dict[str, tuple[int, int]]:
     """Return per unit the units read and the units present, FOUND.
 
     ROOT is the first parse; VIEW the else view's, which leaves UNSHOWN
