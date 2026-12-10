@@ -10,8 +10,9 @@ is no remote, and nothing is pushed.
 Every change follows the skill `workflow:plans`; load it before the first
 edit. In this repository: plans are `docs/work/plans/NNN-slug.md`, not
 tracked (plan 019, the first, lives in dbt-mode's `docs/work/`); the check
-is `make check`, run in `nix develop`, and `make bench` before a merge that
-changes a tree. At most four test workers, and one test suite at a time.
+is `make check`, run in `nix develop`, and `make bench`, `make dist` and
+`tests/ast-grep/run` before a merge that changes a tree. At most four test
+workers, and one test suite at a time.
 
 ## Layout
 

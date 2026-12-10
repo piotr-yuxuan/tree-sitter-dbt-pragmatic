@@ -100,10 +100,12 @@ The figures are those of the grammar of plan 020's merge and the `conform` of pl
 
 The documentation follows [Diátaxis](https://diataxis.fr/).
 
-- [Install the parsers](docs/how-to/install.md): Emacs and ast-grep.
+- [Install the parsers](docs/how-to/install.md): the libraries, and Emacs.
 - [Reproduce the support figures](docs/how-to/reproduce-figures.md).
 - [Tune a project for the grammar](docs/how-to/tune-a-project.md): what
   to rewrite, what to leave.
+- [Use the grammar from an agent](docs/how-to/use-from-an-agent.md): ast-grep's
+  set-up, the pitfalls of its rules, and tested recipes.
 - [conform](docs/reference/conform.md): a linter that does the tuning's
   triage and its mechanical rewrites, for editors and pre-commit.
 - [The else view](docs/else-view.md): a second parse of `else` branches.

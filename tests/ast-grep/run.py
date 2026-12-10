@@ -7,7 +7,11 @@ Run after `make dist`; exits non-zero, printing the difference, when:
   expects, with a Jinja parser;
 - `{{ source($A, $B) }}` matches in with_else.sql's `else` branch, which the
   parser skips, or does not match there in its blanked else view;
-- a plain parser finds other casts in test/fixtures/compiled/.
+- a plain parser finds other casts in test/fixtures/compiled/;
+- a rule block of docs/how-to/use-from-an-agent.md matches otherwise, on
+  recipes/, than recipes.tsv expects, a fix's replacement included, with a
+  Jinja parser; or the page's rule blocks and recipes.tsv's rows name
+  different rules.
 ast-grep takes a custom language's name as a file type, which must be
 letters and digits: `dbtpragmatic` names `dbt_pragmatic`.
 """
@@ -25,6 +29,8 @@ HERE = Path(__file__).resolve().parent
 FIXTURES = ROOT / "test" / "fixtures"
 COMPILED = FIXTURES / "compiled"
 ELSE = HERE / "with_else.sql"
+GUIDE = ROOT / "docs" / "how-to" / "use-from-an-agent.md"
+RECIPES = HERE / "recipes"
 # Folder, C symbol of the language, name for ast-grep, whether it reads Jinja.
 PARSERS = [
     ("standard", "tree_sitter_dbt_pragmatic", "dbtpragmatic", True),
@@ -39,6 +45,9 @@ CAST = "id: plain-cast\nlanguage: dbtpragmatic\nrule:\n  kind: cast_expression\n
 ID = re.compile(r"^id: ([\w-]+)$", re.MULTILINE)
 ENABLED_BY = re.compile(r"^  enabled_by: (heads|statement)$", re.MULTILINE)
 EXPECT = re.compile(r"^    - ([\w/.-]+:\d+)$", re.MULTILINE)
+# A block of YAML in the guide, unindented; a rule block holds `rule:`.
+BLOCK = re.compile(r"^```yaml\n(.*?)^```$", re.MULTILINE | re.DOTALL)
+RULE = re.compile(r"^rule:", re.MULTILINE)
 
 
 def patterns() -> list[tuple[str, str | None, set[str], str]]:
@@ -53,6 +62,28 @@ def patterns() -> list[tuple[str, str | None, set[str], str]]:
         found.append((ids[0], feature and feature[1], set(EXPECT.findall(document)),
                       document))
     return found
+
+
+def recipes() -> tuple[str, dict[str, set[str]]]:
+    """Return the guide's rule blocks, joined, and recipes.tsv's matches per rule.
+
+    A rule block starts with `id: NAME`. recipes.tsv, after its header, has
+    rows `NAME<TAB>path:line`, a fix's replacement after another tab, or
+    `NAME<TAB>-` for no match; every rule has a row, every row a rule.
+    """
+    rules = [block for block in BLOCK.findall(GUIDE.read_text()) if RULE.search(block)]
+    names = {rule.partition("\n")[0].removeprefix("id: ") for rule in rules}
+    table = (HERE / "recipes.tsv").read_text().splitlines()[1:]
+    rows = [row.split("\t", 1) for row in table]
+    differ = sorted(names ^ {rule for rule, _ in rows})
+    if differ:
+        message = ("use-from-an-agent.md's rule blocks, by their first line "
+                   f"`id: NAME`, and recipes.tsv's rows differ: {differ}")
+        raise SystemExit(message)
+    expected: dict[str, set[str]] = {name: set() for name in names}
+    for rule, match in rows:
+        expected[rule] |= {match} - {"-"}
+    return "\n---\n".join(rules), expected
 
 
 def features(folder: str) -> set[str]:
@@ -78,7 +109,9 @@ def scan(work: Path, rules: str, target: Path) -> dict[str, set[str]]:
     for match in json.loads(out.stdout):
         path = Path(match["file"]).resolve().relative_to(base.resolve()).as_posix()
         line = match["range"]["start"]["line"] + 1
-        matches.setdefault(match["ruleId"], set()).add(f"{path}:{line}")
+        # A fix's replacement, when ast-grep gives one, after a tab.
+        key = "\t".join(filter(None, [f"{path}:{line}", match.get("replacement")]))
+        matches.setdefault(match["ruleId"], set()).add(key)
     return matches
 
 
@@ -119,6 +152,7 @@ def jinja_checks(work: Path, folder: str, name: str) -> int:
 def main() -> int:
     """Check every parser; return the exit status."""
     version = json.loads((ROOT / "tree-sitter.json").read_text())["metadata"]["version"]
+    rules, expected = recipes()
     status = 0
     for folder, symbol, name, jinja in PARSERS:
         kebab = "dbt-pragmatic" if folder == "standard" else f"dbt-pragmatic-{folder}"
@@ -133,6 +167,9 @@ def main() -> int:
             )
             if jinja:
                 status |= jinja_checks(work, folder, name)
+                named = rules.replace("language: dbtpragmatic", f"language: {name}")
+                status |= differences(f"{folder}, recipes", expected,
+                                      scan(work, named, RECIPES))
             else:
                 cast = CAST.replace("dbtpragmatic", name)
                 status |= differences(folder, {"plain-cast": {"stg_orders.sql:11"}},
