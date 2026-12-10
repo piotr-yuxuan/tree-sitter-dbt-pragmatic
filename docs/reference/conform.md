@@ -132,7 +132,8 @@ above it that holds a `dbt_project.yml`, else the path as given.
 
 A bracket is paired, and benign, when its two sides render under the same
 conditions: every `if` and `for` around each, and a string's own test; or
-the same but for `loop.first` and `loop.last`, innermost. An `elif`
+the same but for `loop.first` and `loop.last`, innermost, inside a
+`for`. An `elif`
 branch, a `for`'s `else`, or an `if` that Jinja2's tree and the tags do
 not pair makes a side's conditions unknown. Otherwise its class is the
 how-to's "benign or bug": render each branch.
