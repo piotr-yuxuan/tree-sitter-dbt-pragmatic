@@ -78,6 +78,59 @@ matches it:
 Wherever Jinja carries SQL's structure, render every combination of the
 branches first: one that renders invalid SQL is a bug, not a rewrite.
 
+## With the tool
+
+`conform/conform.py` does this triage, and the rewrites that are
+mechanical. It needs the libraries, `make dist` in `nix develop`, and
+Python with py-tree-sitter and Jinja2:
+
+```bash
+conform/conform.py check path/to/project
+```
+
+`check` prints a line per file that the grammar cannot read, at its first
+error, as compilers do and editors read them:
+
+```text
+macros/utils/table_operations/get_row_count.sql:11:15: warning: benign: a stray closer outside any macro; see "A stray closer" in docs/how-to/tune-a-project.md [stray-closer]
+```
+
+A note is a file to leave or to report: a statement, a gap of the grammar,
+a fixture, another dialect's escape, data in a set block. A warning is a
+file to rewrite, or to look at: `unknown` says that no rule matched, and
+sends you back to the table above. Notes leave the exit status at 0; a
+warning makes it 1. Add `--family snowflake` for a Snowflake project.
+
+`fix` makes the rewrites of a stray closer, and of a bracket in a string or
+in an `else` whose two sides render under the same condition; it prints a
+note per edit, then what `check` prints. `--diff` shows the edits without
+writing them, and `--set-blocks` also wraps a set block of text in
+`{% raw %}`. A bracket whose two sides render under different conditions is
+never fixed: render each branch first. Verify the edits as the next section
+says.
+
+As a pre-commit hook, in the project's `.pre-commit-config.yaml`, with the
+path of your checkout of this repository:
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: conform
+        name: conform
+        entry: /path/to/tree-sitter-dbt-pragmatic/conform/conform.py check
+        language: python
+        additional_dependencies: [tree-sitter==0.25.2, jinja2==3.1.6]
+        types: [sql]
+```
+
+On the 23 pinned projects, `fix` takes the clean files from 3,506 to
+3,511, and `fix --set-blocks` to 3,513, with the standard family; from
+3,490 to 3,495, then 3,497, with Snowflake's. Those projects are the rules'
+training set: the rules were written from their failing files, and how
+precise they are beyond them is not known. [The reference](../reference/conform.md)
+lists the rules and the options.
+
 ## Verify a rewrite
 
 A rewrite is benign when dbt compiles the same SQL before and after, for

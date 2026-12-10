@@ -13,9 +13,9 @@ JINJA := standard snowflake
 export TREE_SITTER_LIBDIR := $(CURDIR)/build/lib
 # A fixed seed, so that a failure can be replayed.
 export TREE_SITTER_SEED ?= 1
-LIZARD_DIRS := $(wildcard common bench else-view tests)
+LIZARD_DIRS := $(wildcard common bench else-view tests conform)
 
-.PHONY: generate test fuzz scanner lint refs check dist bench
+.PHONY: generate test fuzz scanner lint refs conform check dist bench
 
 generate:
 	@$(TS) --version | grep -qx 'tree-sitter $(TS_VERSION)' \
@@ -39,7 +39,12 @@ lint:
 refs: generate
 	@python3 -I tests/refs.py
 
-check: test fuzz scanner lint refs
+# The tests of conform/ and of the else view it imports.
+conform: generate
+	python3 -I -m unittest discover -s conform
+	python3 -I -m unittest discover -s else-view
+
+check: test fuzz scanner lint refs conform
 
 VERSION := $(shell python3 -I -c 'import json; print(json.load(open("tree-sitter.json"))["metadata"]["version"])')
 # Per parser, its library and its sources, named in kebab case after its
@@ -56,7 +61,8 @@ dist: generate
 
 # The benchmark, on $$DBT_PRAGMATIC_CORPUS and $$DBT_PRAGMATIC_FIRST_LISTS:
 # fails on a regression against bench/baseline/ that
-# bench/accepted-losses.tsv does not list.
+# bench/accepted-losses.tsv does not list, or on a verdict of conform on
+# the corpus that bench/conform-rules.tsv does not hold.
 bench: generate
 	@mkdir -p build
 	@for p in $(JINJA); do \
@@ -64,3 +70,4 @@ bench: generate
 	  bench/first $$p 2>/dev/null || exit 1; \
 	done
 	@bench/slots
+	@bench/conform
