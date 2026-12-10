@@ -26,8 +26,7 @@ It answers where things are in the text: every `ref`, `source`,
 `config`, `var`, `env_var`, `this`, `is_incremental()` and macro call;
 each CTE by name; the clauses, `select` to `limit`, with their joins;
 SQL's expressions, from a column to a window function. It reads a file
-alone, without dbt, a profile or a warehouse, and thousands of files in
-under a second.
+alone, without dbt, a profile or a warehouse.
 
 It does not answer what dbt computes. Lineage across files and
 packages, a model's columns and their types, the SQL that dbt runs and
@@ -365,8 +364,9 @@ rule:
     stopBy: end
 ```
 
-Rename it, with `-U` to apply the fix; the model's file and its YAML are
-yours to rename:
+Rename it, with `-U` to apply the fix. It rewrites the name wherever it
+stands as a string argument of a `ref`, a package's name included, and
+in single quotes; the model's file and its YAML are yours to rename:
 
 ```yaml
 id: rename-a-model
@@ -404,9 +404,9 @@ rule:
 ### Configuration
 
 Incremental models whose `config(...)` sets no `unique_key`, which
-append rather than merge, however it is spread over its lines; a
-`unique_key` set in `dbt_project.yml` or in a YAML file is not in the
-tree:
+append rather than merge with most adapters' default strategy, however
+the `config(...)` is spread over its lines; a `unique_key` set in
+`dbt_project.yml` or in a YAML file is not in the tree:
 
 ```yaml
 id: incremental-without-unique-key
