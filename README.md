@@ -93,6 +93,8 @@ The documentation follows [Diátaxis](https://diataxis.fr/).
 - [Reproduce the support figures](docs/how-to/reproduce-figures.md).
 - [Tune a project for the grammar](docs/how-to/tune-a-project.md): what
   to rewrite, what to leave.
+- [conform](docs/reference/conform.md): a linter that does the tuning's
+  triage and its mechanical rewrites, for editors and pre-commit.
 - [The else view](docs/else-view.md): a second parse of `else` branches.
 - [Limitations](docs/reference/limitations.md) and the
   [release](docs/reference/release.md).
