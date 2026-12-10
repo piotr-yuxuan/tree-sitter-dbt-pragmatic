@@ -91,6 +91,8 @@ The documentation follows [Diátaxis](https://diataxis.fr/).
 
 - [Install the parsers](docs/how-to/install.md): Emacs and ast-grep.
 - [Reproduce the support figures](docs/how-to/reproduce-figures.md).
+- [Tune a project for the grammar](docs/how-to/tune-a-project.md): what
+  to rewrite, what to leave.
 - [The else view](docs/else-view.md): a second parse of `else` branches.
 - [Limitations](docs/reference/limitations.md) and the
   [release](docs/reference/release.md).
