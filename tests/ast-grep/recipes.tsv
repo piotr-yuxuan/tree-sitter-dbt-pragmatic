@@ -1,5 +1,5 @@
 rule	match	replacement
-wrong-bare-expression	macros/to_amount.sql:2
+wrong-bare-expression	macros/amount_in_dollars.sql:2
 expression-in-context	models/marts/orders.sql:27
 expression-in-context	macros/zero_if_null.sql:2
 any-case	models/staging/stg_orders.sql:7
