@@ -61,7 +61,8 @@ dist: generate
 
 # The benchmark, on $$DBT_PRAGMATIC_CORPUS and $$DBT_PRAGMATIC_FIRST_LISTS:
 # fails on a regression against bench/baseline/ that
-# bench/accepted-losses.tsv does not list.
+# bench/accepted-losses.tsv does not list, or on a verdict of conform on
+# the corpus that bench/conform-rules.tsv does not hold.
 bench: generate
 	@mkdir -p build
 	@for p in $(JINJA); do \
@@ -69,3 +70,4 @@ bench: generate
 	  bench/first $$p 2>/dev/null || exit 1; \
 	done
 	@bench/slots
+	@bench/conform
