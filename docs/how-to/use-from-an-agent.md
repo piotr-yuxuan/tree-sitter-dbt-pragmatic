@@ -17,8 +17,8 @@ tree-sitter 0.27.1. Every rule block on this page is run by
 3. Give `inside` and `has` a `stopBy: end`, unless the parent or a child
    is meant.
 4. Prove a rule on a line it must match and on one it must not.
-5. Before answering "none" or "all", run the blind spots' recipes on the
-   same files.
+5. Before answering "none", "all" or "every place", run the blind
+   spots' recipes on the same files, and compare with a grep.
 
 ## What it answers, and what it does not
 
@@ -80,9 +80,13 @@ ast-grep scan --custom-languages allow -c sgconfig.yml --inline-rules "$(cat rul
 ```
 
 Quote a pattern in single quotes, or the shell expands `$S`.
-`--json=stream` prints one match per line, with its file, range and
-text, and its replacement when the rule has a `fix`; `-U` applies the
-fixes.
+`--json=stream` prints a JSON object per match, one per line: `ruleId`,
+`file`, `text`, `range.start.line` and `range.start.column`, both
+counted from 0, and `replacement` when the rule has a `fix`; `-U`
+applies the fixes. ast-grep reads the files whose extension the
+configuration names, and skips hidden files and what `.gitignore`
+ignores, often `target/` and `dbt_packages/`: `--no-ignore vcs` reads
+those.
 
 ## The loop
 
@@ -119,8 +123,8 @@ fixes.
    same files (Recipes, Blind spots).
 
 Rules combine through `--json=stream`. For CTEs that no query uses, take
-the names of `cte-names` and remove those that an identifier inside a
-`table_reference` names. A CTE that only Jinja names, as a macro that
+the names that `cte-names` finds and remove, file by file, those that
+`table-names` finds. A CTE that only Jinja names, as a macro that
 unions CTEs by a list of names, then shows as unused: grep each name
 before reporting it.
 
@@ -271,13 +275,18 @@ rule:
 The recipe `skipped-branches` finds them. For an `else` branch, the else
 view ([The else view](../else-view.md)), a script of this repository,
 blanks every byte but the `else` branches' and keeps lines and columns,
-so that the same rule runs on its output:
+so that the same rule runs on its output; `GRAMMAR` is this repository's
+path:
 
 ```bash
-mkdir -p view/models && python3 -I else-view/else_view.py models/orders.sql --blank > view/models/orders.sql
+find models -name '*.sql' | while read -r f; do mkdir -p "view/$(dirname "$f")"; python3 -I "$GRAMMAR/else-view/else_view.py" "$f" --blank > "view/$f"; done
 ```
 
-No pass shows an `elif` branch: read it.
+The else view shows an `else` branch only where no outer `if` with an
+`else` encloses it: one inside the first branch of such an `if` is
+blanked with that branch. No pass shows an `elif` branch. To find every
+place a name stands, grep it too, and read the branches where grep finds
+it and the rule does not.
 
 ### Some tags are read whole
 
@@ -321,8 +330,9 @@ In `select order_id, (amount` then `from {{ ref('stg_orders') }}`, the
 `MISSING` node, so the `from` and its `ref` land in the select list, and
 a rule on `from_clause` misses them without a word. ast-grep matches an
 `ERROR` (the recipe `parse-errors`) but rejects `kind: MISSING`;
-`tree-sitter parse --quiet` lists the files with either, and the matches
-in those files deserve a second look:
+`tree-sitter parse --quiet` prints a line for each file with either, the
+first such node at its end, and nothing for a clean file. The matches in
+those files deserve a second look:
 
 ```bash
 find models -name '*.sql' | xargs tree-sitter parse --quiet --lib-path dist/0.1.0/libtree-sitter-dbt-pragmatic.so --lang-name dbt_pragmatic
@@ -341,7 +351,8 @@ hints at the wrong one.
 
 ### References
 
-Every reference to a model, whatever its form:
+Every reference to a model, whatever its form, in the branches that the
+parser reads (Pitfalls, "Only the first branch is read"):
 
 ```yaml
 id: refs-to-a-model
@@ -392,8 +403,10 @@ rule:
 
 ### Configuration
 
-Incremental models without a `unique_key`, which append rather than
-merge, however the `config(...)` is spread over its lines:
+Incremental models whose `config(...)` sets no `unique_key`, which
+append rather than merge, however it is spread over its lines; a
+`unique_key` set in `dbt_project.yml` or in a YAML file is not in the
+tree:
 
 ```yaml
 id: incremental-without-unique-key
@@ -449,6 +462,20 @@ rule:
   inside:
     kind: cte
     field: name
+```
+
+The names that `from` and `join` clauses read, the other half of
+finding unused CTEs (The loop); a qualified `ref`'s qualifier,
+`shop_utils` in `shop_utils.ref(...)`, is one of them:
+
+```yaml
+id: table-names
+language: dbtpragmatic
+rule:
+  kind: identifier
+  inside:
+    kind: table_reference
+    stopBy: end
 ```
 
 The final `select *` of a file, outside any CTE:
