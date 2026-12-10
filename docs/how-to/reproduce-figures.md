@@ -1,10 +1,11 @@
 # Reproduce the support figures
 
-The README's support figures count, in the `.sql` files of two sets of
-public dbt projects pinned at their commits, how many of five units each
-grammar reads, and what share. They are those of the grammar of plan
-020's merge and the `conform` of plan 022's; a later change of either
-changes them, and then the README.
+The support figures are [the tables below](#the-figures), which the
+README links to. They count, in the `.sql` files of two sets of public dbt
+projects pinned at their commits, how many of five units each grammar
+reads, and what share. They are those of the grammar of plan 020's merge
+and the `conform` of plan 022's; a later change of either changes them,
+and the README's line that names these merges.
 
 ## Fetch, generate, count
 
