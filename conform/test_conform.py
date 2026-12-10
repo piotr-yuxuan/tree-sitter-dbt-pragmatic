@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import jinja2
 import tree_sitter
@@ -132,6 +133,15 @@ class Skeleton(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertEqual([line.split(":")[0] for line in output.splitlines()],
                          [f"{self.root}/models/a.sql"])
+
+    def test_within(self) -> None:
+        """A file's path within its project starts at its dbt_project.yml."""
+        self.write("work/macros/shop/dbt_project.yml", "name: shop\n")
+        path = self.write("work/macros/shop/models/m.sql", STRAY)
+        self.assertEqual(conform.within(path), "models/m.sql")
+        self.assertEqual(conform.within(Path("macros/a.sql")), "macros/a.sql")
+        status, _ = run("fix", str(self.root))
+        self.assertEqual((status, path.read_text()), (1, STRAY))
 
     def test_rules_lines(self) -> None:
         """`rules` prints a line per rule: id, class, severity, fix."""
@@ -263,6 +273,11 @@ class Rules(unittest.TestCase):
                    "{% endmacro %}\n")
         self.assertEqual(rule_of(percent, "macros/r.sql"), "stray-closer")
         self.assertEqual(rule_of("select {{ ref('a') }}} as x\n"), "unknown")
+        # A `macros` folder elsewhere than at the project's root, and a `}`
+        # inside a macro, which renders: no stray closer.
+        self.assertEqual(rule_of(STRAY, "models/macros/a.sql"), "unknown")
+        inside = "{% macro a() %}select 1 }{% endmacro %}\n"
+        self.assertNotEqual(rule_of(inside, "macros/a.sql"), "stray-closer")
 
     def test_rule_bracket_in_string(self) -> None:
         """A `(` in `{{ '… (' if c }}`, its `)` under the same condition."""
@@ -296,6 +311,24 @@ select id from {{ t }}
         self.assertEqual(found(STRING_UNPAIRED)[:2],
                          ("bracket-in-string", "benign or bug"))
         self.assertEqual(found(ELSE_UNPAIRED)[:2], ("bracket-in-else", "benign or bug"))
+
+    def test_bracket_under_an_unpaired_if(self) -> None:
+        """An `if` that Jinja2's tree and the tags do not pair is no condition known.
+
+        Jinja2 gives `{%` then a new line then `if` the line of `if`, the
+        tags that of `{%`; the `)` renders under `a` and `b`, the `(` under
+        `a` alone.
+        """
+        text = """{% if a %}
+{{ 'with u as (' if a }}
+select 1
+{%
+  if b %}) select 2{% endif %}
+{% endif %}
+"""
+        finding = found(text)
+        self.assertEqual(finding.rule, "bracket-in-string")
+        self.assertNotEqual(finding.klass, "benign")
 
     def test_rule_unknown(self) -> None:
         """No rule: unknown, at the first error; a kind the plan cut is unknown."""
@@ -461,6 +494,19 @@ class Fixes(unittest.TestCase):
         self.assertFalse(conform.guard(site, b"select 'a\\' as c from t\n", 0))
         self.assertTrue(conform.guard(site, b"select 'ab' as c from t\n", 0))
 
+    def test_fix_guard_in_repair(self) -> None:
+        """An edit that the guard refuses is undone: no edit, no note."""
+        with mock.patch.object(conform, "guard", return_value=False):
+            self.assertEqual(conform.repair(STRAY.encode(), "macros/a.sql", PARSERS,
+                                            "standard", set_blocks=True),
+                             (STRAY.encode(), []))
+
+    def test_fix_stray_inside_a_macro(self) -> None:
+        """A `}` inside a macro renders: it is never deleted."""
+        inside = "{% macro a() %}select 1 }{% endmacro %}\n"
+        for text, path in [(inside, "macros/a.sql"), (STRAY, "models/macros/a.sql")]:
+            self.assertEqual(fixed(text, path), text)
+
     def test_fix_dbt_packages_refused(self) -> None:
         """`fix` refuses a path under dbt_packages/: exit 2, nothing written."""
         with tempfile.TemporaryDirectory() as scratch:
@@ -476,6 +522,7 @@ class Fixes(unittest.TestCase):
     def test_fix_output(self) -> None:
         """`fix` prints a note per edit and exits as `check` would after it."""
         with tempfile.TemporaryDirectory() as scratch:
+            Path(scratch, "dbt_project.yml").write_text("name: p\n")
             path = Path(scratch, "macros", "a.sql")
             path.parent.mkdir()
             path.write_text(STRAY)
@@ -488,6 +535,7 @@ class Fixes(unittest.TestCase):
     def test_fix_diff(self) -> None:
         """`fix --diff` prints the diff alone, writes nothing, exits as `check`."""
         with tempfile.TemporaryDirectory() as scratch:
+            Path(scratch, "dbt_project.yml").write_text("name: p\n")
             path = Path(scratch, "macros", "a.sql")
             path.parent.mkdir()
             path.write_text(STRAY)

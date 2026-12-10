@@ -57,18 +57,21 @@ def verdicts(name: str, folder: Path, family: str,
 
     The files of the set NAME under FOLDER, read with FAMILY: as they are
     when SET_BLOCKS is None, else as `fix` leaves them, with --set-blocks
-    if SET_BLOCKS. Clean as bench/run counts it: no ERROR or MISSING node.
+    if SET_BLOCKS; each rule reads a file's path within its project, as
+    `conform.within` gives it. Clean as bench/run counts it: no ERROR or
+    MISSING node.
     """
     failing, clean = {}, 0
     for _, relative in projects.files(folder, LISTS[name]):
-        path, source = f"{name}/{relative}", (folder / relative).read_bytes()
+        source = (folder / relative).read_bytes()
+        inside = conform.within(folder / relative)
         if set_blocks is not None:
-            source, _ = conform.repair(source, path, parsers, family,
+            source, _ = conform.repair(source, inside, parsers, family,
                                        set_blocks=set_blocks)
-        finding = conform.examine(source, path, parsers, family)
+        finding = conform.examine(source, inside, parsers, family)
         clean += finding is None
         if finding is not None:
-            failing[path] = (finding.rule, finding.klass)
+            failing[f"{name}/{relative}"] = (finding.rule, finding.klass)
     return failing, clean
 
 

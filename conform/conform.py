@@ -61,11 +61,6 @@ JINJA_UNITS = frozenset({
 })
 # Units that render nothing where they stand: every Jinja unit but `{{ }}`.
 SILENT = JINJA_UNITS - {"jinja_expression"}
-# The words of the tags where a statement starts or ends, besides set blocks.
-BOUNDARY_WORDS = {
-    b"macro", b"endmacro", b"endset", b"call", b"endcall", b"test", b"endtest",
-    b"materialization", b"endmaterialization", b"snapshot", b"endsnapshot",
-}
 # Valid SQL that the grammar lacks, by the words at the first error: each
 # unit spelt by its type or its parent's where TYPED names it, else by its
 # text in lower case.
@@ -98,6 +93,8 @@ SQL_WORD = re.compile(rf"\b(?:{'|'.join(sorted(SQL_WORDS))})\b", re.IGNORECASE)
 DEFINITIONS = {b"macro": 1, b"endmacro": -1, b"test": 1, b"endtest": -1,
                b"materialization": 1, b"endmaterialization": -1,
                b"snapshot": 1, b"endsnapshot": -1}
+# The words of the tags where a statement starts or ends, besides set blocks.
+BOUNDARY_WORDS = DEFINITIONS.keys() | {b"endset", b"call", b"endcall"}
 # The class of a bracket whose two sides stand under different conditions.
 UNPAIRED = "benign or bug"
 # The class of a note that `fix` prints per edit.
@@ -282,14 +279,14 @@ class Site:
         self.units = units(root)
 
     @functools.cached_property
-    def ifs(self) -> list[tuple[nodes.If, else_view.Block]]:
-        """Each `if` block, with Jinja2's `If`, its `elif`s left out."""
+    def ifs(self) -> list[tuple[nodes.If | None, else_view.Block]]:
+        """Each `if` block in order, with Jinja2's `If`, None where none pairs."""
         starts = {b.opening.start: b for b in self.blocks if b.opening.word == b"if"}
         found = list(self.tree.find_all(nodes.If))
         elifs = {id(e) for n in found for e in n.elif_}
         opening = [n for n in found if id(n) not in elifs]
         paired = pair(self.source, opening, list(starts))
-        return [(node, starts[start]) for start, node in sorted(paired.items())]
+        return [(paired.get(start), block) for start, block in sorted(starts.items())]
 
     @functools.cached_property
     def sets(self) -> dict[int, nodes.AssignBlock]:
@@ -333,23 +330,27 @@ class Site:
         """Return BLOCK's end tag, the tag that ends where BLOCK ends."""
         return next((t for t in self.words.values() if t.end == block.end), None)
 
+    def loop_at(self, offset: int) -> int:
+        """Return the start of the innermost `for` block around OFFSET, -1 for none."""
+        return max((b.opening.start for b in self.blocks if b.opening.word == b"for"
+                    and b.opening.end <= offset < b.end), default=-1)
+
     def condition_at(self, offset: int) -> tuple[nodes.Node | None, bool, int]:
         """Return the condition under which OFFSET renders, by its innermost `if`.
 
         Its test without a leading `not`, whether the test holds there, and
-        the start of the innermost `for` block around, -1 for none. Under no
-        `if`, the test is None; in an `elif` branch, Ellipsis.
+        Site.loop_at's loop. Under no `if`, the test is None; in an `elif`
+        branch, or in a block that Jinja2's tree does not pair, Ellipsis.
         """
         holding = [(n, b) for n, b in self.ifs if b.opening.end <= offset < b.end]
-        loop = max((b.opening.start for b in self.blocks if b.opening.word == b"for"
-                    and b.opening.end <= offset < b.end), default=-1)
+        loop = self.loop_at(offset)
         if not holding:
             return None, True, loop
-        test, block = holding[-1]
+        node, block = holding[-1]
         passed = [t.word for t in block.branches if t.end <= offset]
-        if b"elif" in passed:
+        if node is None or b"elif" in passed:
             return Ellipsis, True, loop
-        return (*polarity(test.test, holds=not passed), loop)
+        return (*polarity(node.test, holds=not passed), loop)
 
 
 def matched(site: Site, rule: str, note: str, where: int = -1,
@@ -556,12 +557,13 @@ def set_block_data(site: Site) -> Finding | None:
 
 
 def stray_closer(site: Site) -> Finding | None:
-    """Match a `}` or `%}` outside any macro of a file under `macros/`.
+    """Match a `}` or `%}` outside any macro of a file in the project's `macros/`.
 
     dbt reads such a file for its macros and never renders the text between
     them; the tags give the depth of macros and dbt blocks at the stray.
+    The path is the file's within its project, as `within` gives it.
     """
-    if "macros" not in PurePosixPath(site.path).parts:
+    if PurePosixPath(site.path).parts[:1] != ("macros",):
         return None
     strays = [u.start_byte for u in region(site) if u.type == "}"]
     outside = [s for s in strays if not sum(
@@ -577,7 +579,7 @@ def bracket_in_string(site: Site) -> Finding | None:
     bracket = bracket_error(site)
     if bracket is None:
         return None
-    found = [(start, (*polarity(node.test, holds=holds), site.condition_at(start)[2]))
+    found = [(start, (*polarity(node.test, holds=holds), site.loop_at(start)))
              for start, (node, _) in site.conditionals.items()
              for value, holds in strings(node)
              if bracket.opened <= start < bracket.closed
@@ -612,7 +614,8 @@ def bracket_in_else(site: Site) -> Finding | None:
     found = []
     for node, block in site.ifs:
         end = site.end_tag(block)
-        if [t.word for t in block.branches] != [b"else"] or end is None or not (
+        if node is None or [t.word for t in block.branches] != [b"else"] \
+                or end is None or not (
                 bracket.opened <= block.opening.start < block.branches[0].end
                 <= bracket.closed):
             continue
@@ -620,7 +623,7 @@ def bracket_in_else(site: Site) -> Finding | None:
         change = brackets(viewed, middle.end, end.start) - \
             brackets(site.units, block.opening.end, middle.start)
         if bracket.sign * change > 0:
-            loop = site.condition_at(middle.end)[2]
+            loop = site.loop_at(middle.end)
             found.append((block, (*polarity(node.test, holds=False), loop)))
     if not found:
         return None
@@ -778,11 +781,13 @@ def guard(site: Site, edited: bytes, end: int) -> bool:
 
 
 def repair(source: bytes, path: str, parsers: dict[str, tree_sitter.Parser],
-           family: str, *, set_blocks: bool) -> tuple[bytes, list[str]]:
-    """Return SOURCE at PATH fixed, and the note that `fix` prints per edit.
+           family: str, *, set_blocks: bool
+           ) -> tuple[bytes, list[tuple[tuple[int, int], Finding]]]:
+    """Return SOURCE at PATH fixed, and a note per edit, with its place.
 
     At most MAX_EDITS edits, each at the first error, each kept only if the
-    guard keeps it; set blocks are wrapped only with SET_BLOCKS.
+    guard keeps it; set blocks are wrapped only with SET_BLOCKS. A note's
+    place is the line and column of the edit's start, when it was made.
     """
     skipped = set() if set_blocks else {"set-block-data"}
     notes = []
@@ -799,14 +804,15 @@ def repair(source: bytes, path: str, parsers: dict[str, tree_sitter.Parser],
         if not guard(site, edited, start + len(text)):
             break
         source = edited
-        notes.append(report(path, source, finding._replace(klass=FIXED, offset=start)))
+        notes.append((position(source, start),
+                      finding._replace(klass=FIXED, offset=start)))
     return source, notes
 
 
-def report(path: str, source: bytes, finding: Finding) -> str:
-    """Return the line printed for FINDING in SOURCE at PATH, or for its fix."""
+def report(path: str, place: tuple[int, int], finding: Finding) -> str:
+    """Return the line printed for FINDING at PLACE in PATH, or for its fix."""
     rule = RULES[finding.rule]
-    line, column = position(source, finding.offset)
+    line, column = place
     if finding.klass == FIXED:
         return f"{path}:{line}:{column}: note: fixed: {finding.note} [{finding.rule}]"
     return (f'{path}:{line}:{column}: {rule.severity}: {finding.klass}: {finding.note};'
@@ -863,6 +869,18 @@ def walk(paths: list[Path], excludes: list[str]) -> list[Path]:
             if not any(fnmatch.fnmatch(p.as_posix(), g) for g in excludes)]
 
 
+def within(path: Path) -> str:
+    """Return PATH within its dbt project, else as given.
+
+    From the nearest folder above it that holds a `dbt_project.yml`: the
+    rules read `macros/` and `tests/` there, as dbt's default paths.
+    """
+    resolved = path.resolve()
+    project = next((p for p in resolved.parents if (p / "dbt_project.yml").is_file()),
+                   None)
+    return (path if project is None else resolved.relative_to(project)).as_posix()
+
+
 def run(options: argparse.Namespace, parsers: dict[str, tree_sitter.Parser]) -> int:
     """Check or fix each file of OPTIONS; return 1 if a line is a warning, else 0.
 
@@ -876,7 +894,8 @@ def run(options: argparse.Namespace, parsers: dict[str, tree_sitter.Parser]) -> 
         except OSError as error:
             message = f"{path}: {error.strerror}"
             raise CommandError(message) from error
-        after, notes = repair(before, str(path), parsers, options.family,
+        inside = within(path)
+        after, notes = repair(before, inside, parsers, options.family,
                               set_blocks=options.set_blocks) \
             if options.command == "fix" else (before, [])
         if options.diff:
@@ -887,10 +906,10 @@ def run(options: argparse.Namespace, parsers: dict[str, tree_sitter.Parser]) -> 
             after, notes = before, []
         elif after != before:
             path.write_bytes(after)
-        finding = examine(after, str(path), parsers, options.family)
-        shown = [report(str(path), after, finding)] \
-            if finding and not options.diff else []
-        sys.stdout.writelines(f"{line}\n" for line in notes + shown)
+        finding = examine(after, inside, parsers, options.family)
+        shown = notes + ([(position(after, finding.offset), finding)]
+                         if finding and not options.diff else [])
+        sys.stdout.writelines(f"{report(str(path), *note)}\n" for note in shown)
         warned |= finding is not None and RULES[finding.rule].severity == "warning"
     return int(warned)
 
