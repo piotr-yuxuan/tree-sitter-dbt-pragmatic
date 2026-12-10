@@ -44,6 +44,10 @@ cte-names	models/marts/orders.sql:3
 cte-names	models/marts/orders.sql:9
 cte-names	models/marts/orders.sql:17
 cte-names	models/marts/orders.sql:23
+table-names	models/marts/orders.sql:29
+table-names	models/marts/orders.sql:30
+table-names	models/marts/orders.sql:34
+table-names	models/marts/order_events.sql:19
 final-select-star	models/marts/orders.sql:34
 select-star-from-a-model	models/marts/orders.sql:5
 select-star-from-a-model	models/marts/orders.sql:19
