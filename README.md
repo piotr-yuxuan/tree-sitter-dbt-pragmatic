@@ -65,48 +65,13 @@ compiles.
 
 ## Support
 
-How many of five units each grammar reads in the pinned projects, and their share. Every figure comes from one command,
-`bench/support`, on pinned inputs.
+What share of five units each grammar reads in the pinned projects: a chart per set of projects, a panel per dialect
+family. Every figure comes from one command, `bench/support`, on pinned inputs, and `bench/charts` draws the charts
+from [the how-to's tables](docs/how-to/reproduce-figures.md#the-figures), which give the counts.
 
-### Tuned, standard family
+![Tuned projects: per dialect family, bars of the share of files, lines, macros, CTEs and queries that as is, plain and tree-sitter-sql read](./docs/support-tuned.svg)
 
-| Unit    | Count   | tree-sitter-sql | plain          | as is           | `fix`           | `fix --set-blocks` |
-|---------|--------:|----------------:|---------------:|----------------:|----------------:|-------------------:|
-| Files   | 2,616   | 41 (1.6%)       | 865 (33.1%)    | 2,602 (99.5%)   | 2,604 (99.5%)   | 2,605 (99.6%)      |
-| Lines   | 126,237 | 18,567 (14.7%)  | 24,282 (19.2%) | 121,598 (96.3%) | 121,635 (96.4%) | 121,646 (96.4%)    |
-| Macros  | 2,359   | 6 (0.3%)        | 9 (0.4%)       | 2,023 (85.8%)   | 2,034 (86.2%)   | 2,034 (86.2%)      |
-| CTEs    | 4,413   | 1,424 (32.3%)   | 2,677 (60.7%)  | 4,408 (99.9%)   | 4,408 (99.9%)   | 4,408 (99.9%)      |
-| Queries | 7,265   | 2,856 (39.3%)   | 2,950 (40.6%)  | 7,151 (98.4%)   | 7,151 (98.4%)   | 7,151 (98.4%)      |
-
-### Tuned, Snowflake family
-
-| Unit    | Count   | tree-sitter-sql | plain          | as is           | `fix`           | `fix --set-blocks` |
-|---------|--------:|----------------:|---------------:|----------------:|----------------:|-------------------:|
-| Files   | 2,616   | 41 (1.6%)       | 865 (33.1%)    | 2,602 (99.5%)   | 2,604 (99.5%)   | 2,605 (99.6%)      |
-| Lines   | 126,237 | 18,567 (14.7%)  | 24,281 (19.2%) | 121,598 (96.3%) | 121,635 (96.4%) | 121,646 (96.4%)    |
-| Macros  | 2,359   | 6 (0.3%)        | 9 (0.4%)       | 2,023 (85.8%)   | 2,034 (86.2%)   | 2,034 (86.2%)      |
-| CTEs    | 4,413   | 1,424 (32.3%)   | 2,677 (60.7%)  | 4,408 (99.9%)   | 4,408 (99.9%)   | 4,408 (99.9%)      |
-| Queries | 7,265   | 2,856 (39.3%)   | 2,950 (40.6%)  | 7,151 (98.4%)   | 7,151 (98.4%)   | 7,151 (98.4%)      |
-
-### Held out, standard family
-
-| Unit    | Count  | tree-sitter-sql | plain        | as is          | `fix`                  | `fix --set-blocks`     |
-|---------|-------:|----------------:|-------------:|---------------:|-----------------------:|-----------------------:|
-| Files   | 926    | 12 (1.3%)       | 289 (31.2%)  | 904 (97.6%)    | 907 (97.9%)            | 908 (98.1%)            |
-| Lines   | 69,408 | 3,104 (4.5%)    | 4,782 (6.9%) | 62,760 (90.4%) | 62,771 (90.4%)         | 62,847 (90.5%)         |
-| Macros  | 1,594  | 0 (0.0%)        | 10 (0.6%)    | 1,077 (67.6%)  | 1,077 (67.6%)          | 1,078 (67.6%)          |
-| CTEs    | 1,827  | 167 (9.1%)      | 359 (19.6%)  | 1,789 (97.9%)  | 1,791 of 1,829 (97.9%) | 1,791 of 1,829 (97.9%) |
-| Queries | 3,491  | 712 (20.4%)     | 647 (18.5%)  | 3,301 (94.6%)  | 3,303 (94.6%)          | 3,304 (94.6%)          |
-
-### Held out, Snowflake family
-
-| Unit    | Count  | tree-sitter-sql | plain        | as is          | `fix`                  | `fix --set-blocks`     |
-|---------|-------:|----------------:|-------------:|---------------:|-----------------------:|-----------------------:|
-| Files   | 926    | 12 (1.3%)       | 288 (31.1%)  | 888 (95.9%)    | 891 (96.2%)            | 892 (96.3%)            |
-| Lines   | 69,408 | 3,104 (4.5%)    | 4,856 (7.0%) | 60,482 (87.1%) | 60,493 (87.2%)         | 60,569 (87.3%)         |
-| Macros  | 1,594  | 0 (0.0%)        | 10 (0.6%)    | 1,054 (66.1%)  | 1,054 (66.1%)          | 1,055 (66.2%)          |
-| CTEs    | 1,827  | 167 (9.1%)      | 360 (19.7%)  | 1,684 (92.2%)  | 1,686 of 1,829 (92.2%) | 1,686 of 1,829 (92.2%) |
-| Queries | 3,491  | 712 (20.4%)     | 650 (18.6%)  | 3,186 (91.3%)  | 3,188 (91.3%)          | 3,189 (91.3%)          |
+![Held out projects: per dialect family, bars of the share of files, lines, macros, CTEs and queries that as is, plain and tree-sitter-sql read](./docs/support-held-out.svg)
 
 - *Files*: the `.sql` files; read when the tree holds no ERROR or MISSING node.
 - *Lines*: the lines that hold more than white space; read when no error or stray text touches them, in the first
@@ -119,8 +84,9 @@ How many of five units each grammar reads in the pinned projects, and their shar
 - *plain*: this repository's plain parser of the family, which reads Jinja as SQL too.
 - *as is*: the family's Jinja parser on the files as they are, the else view reading the `else` branches that it
   skips.
-- *`fix`*: the same after [conform](docs/reference/conform.md)'s `fix`; a total that is not Count's is given.
-- *`fix --set-blocks`*: the same after `fix --set-blocks`.
+
+On the files as [conform](docs/reference/conform.md)'s `fix` or `fix --set-blocks` leaves them, the Jinja parser reads
+a few more units than *as is*; the how-to's tables give how many.
 
 *Tuned*: the 15 projects the grammar was developed on, 2,616 files.
 
