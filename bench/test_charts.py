@@ -23,6 +23,10 @@ SVG = "{http://www.w3.org/2000/svg}"
 UNITS = tuple(support.ROWS)
 # The share, in percent of the axis, under which every bar is labelled.
 SHORT = 5
+# Each series' colour, light and dark, in the bars' and the legend's order:
+# plan 025's decision 4, the dataviz skill's categorical slots 1 to 3.
+COLOURS = {"as is": ("#2a78d6", "#3987e5"), "plain": ("#eb6834", "#d95926"),
+           "tree-sitter-sql": ("#1baf7a", "#199e70")}
 # Per family: per column of support.table, per unit, the units read; then
 # per unit, or per column and unit, the units present. Within a table no
 # two shares of the series are equal, a share being exact to one decimal;
@@ -132,10 +136,14 @@ class Tables(unittest.TestCase):
         self.assertIn("plain", str(stop.exception.code))
 
     def test_wrong_cell_or_units_fail(self) -> None:
-        """A series' cell that is not a share, or a set's units that differ, stop it."""
+        """A wrong cell, a set's differing units or files, or a table twice stop it."""
         no_share = DOCUMENT.replace("3,310 (33.1%)", "3,310 (33.1)")
         units = DOCUMENT.replace("| Lines ", "| Lanes ", 1)
-        for text, named in ((no_share, "Files, plain"), (units, "Tuned")):
+        files = re.sub(r"\| Files( +)\| 10,000 ", r"| Files\1| 10,001 ", DOCUMENT,
+                       count=1)
+        twice = DOCUMENT.replace("Snowflake family", "standard family")
+        for text, named in ((no_share, "Files, plain"), (units, "Tuned"),
+                            (files, "Tuned"), (twice, "Tuned, standard family")):
             with self.subTest(named=named), self.assertRaises(SystemExit) as stop:
                 charts.tables(text)
             self.assertIn(named, str(stop.exception.code))
@@ -185,6 +193,31 @@ class Svg(unittest.TestCase):
                 tip = reach(path.get("d"))[1] if path is not None else 0.0
                 self.assertGreater(float(text.get("x")), tip)
                 self.assertLessEqual(float(text.get("x")), tip + 8)
+
+    def test_series_colours_and_legend(self) -> None:
+        """Each bar, and the legend, wears its series' colours, in the series' order."""
+        root = ET.fromstring(charts.svg("Tuned", charts.tables(DOCUMENT)["Tuned"]))
+        light, _, dark = root.findtext(f"{SVG}style", "").partition(
+            "@media (prefers-color-scheme:dark)")
+        fills = [dict(re.findall(r"\.([\w-]+)\{fill:(#[0-9a-f]{6})\}", css))
+                 for css in (light, dark)]
+        rows: dict[str, list[tuple[float, int]]] = {}
+        for series, share, _, bar in bars():
+            if share:
+                path = bar.find(f"{SVG}path")
+                kind = path.get("class", "")
+                self.assertEqual((fills[0][kind], fills[1][kind]), COLOURS[series])
+                top = float(re.match(r"M[\d.]+,([\d.]+)", path.get("d", ""))[1])
+                row = bar.findtext(f"{SVG}title", "").rpartition(", ")[0]
+                rows.setdefault(row, []).append((top, list(COLOURS).index(series)))
+        for row, placed in rows.items():
+            order = [s for _, s in sorted(placed)]
+            self.assertEqual(order, sorted(order), row)
+        swatches = [r.get("class", "") for r in root.findall(f"{SVG}rect")][1:]
+        names = [e.text for e in root.findall(f"{SVG}text[@class='ink2']")]
+        self.assertEqual(names, list(COLOURS))
+        self.assertEqual([(fills[0][s], fills[1][s]) for s in swatches],
+                         list(COLOURS.values()))
 
     def test_well_formed_and_titled(self) -> None:
         """The chart is XML, titled with its set and files, and each bar titled."""
