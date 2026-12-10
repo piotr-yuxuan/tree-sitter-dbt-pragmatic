@@ -21,16 +21,25 @@ and fix, apart by tabs. docs/reference/conform.md says more.
 import argparse
 import ctypes
 import fnmatch
+import functools
 import json
 import os
+import re
 import sys
 from collections.abc import Callable, Iterator
-from pathlib import Path
-from typing import NamedTuple
+from pathlib import Path, PurePosixPath
+from typing import ClassVar, NamedTuple
 
+import jinja2
+import jinja2.ext
 import tree_sitter
+from jinja2 import nodes
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "else-view"))
+import else_view  # the repository's tag scanner, tested by its own suite
 
 ROOT = Path(__file__).resolve().parent.parent
+
 # The guide that each diagnostic points to, from the root of the repository.
 HOWTO = "docs/how-to/tune-a-project.md"
 # Each family's library in dist/VERSION/, by its name in the grammar.
@@ -38,6 +47,73 @@ LIBRARIES = {"standard": "dbt_pragmatic", "snowflake": "dbt_pragmatic_snowflake"
 OTHER = {"standard": "snowflake", "snowflake": "standard"}
 # Folders a walk leaves out: dbt's output, installed packages, logs, git's.
 SKIPPED = {"target", "dbt_packages", "logs", ".git"}
+# The grammar's Jinja nodes, each read as one unit; a comment too.
+JINJA_UNITS = frozenset({
+    "jinja_expression", "jinja_tag", "jinja_block_tag", "jinja_if_tag",
+    "jinja_set_tag", "jinja_for_tag", "jinja_do_tag", "jinja_comment",
+    "skipped_branch", "jinja_raw", "comment", "templated_comment",
+})
+# Units that render nothing where they stand: every Jinja unit but `{{ }}`.
+SILENT = JINJA_UNITS - {"jinja_expression"}
+# The words of the tags where a statement starts or ends, besides set blocks.
+BOUNDARY_WORDS = {
+    b"macro", b"endmacro", b"endset", b"call", b"endcall", b"test", b"endtest",
+    b"materialization", b"endmaterialization", b"snapshot", b"endsnapshot",
+}
+# Valid SQL that the grammar lacks, by the words at the first error: each
+# unit spelt by its type or its parent's where TYPED names it, else by its
+# text in lower case.
+TYPED = {"string", "number", "jinja_expression", "quoted_identifier"}
+GAPS = {
+    "fetch first": re.compile(r"\bfetch (first|next)\b"),
+    "connect by": re.compile(r"\b(connect by|start with)\b"),
+    "interval <expression>": re.compile(
+        r"\binterval (?!string\b|number\b|jinja_expression\b)\S"),
+    "BigQuery ML's model `x`": re.compile(r"\bmodel quoted_identifier\b"),
+}
+# T-SQL's `select top (n)`, which the grammar reads as a call to `top`.
+TOP = re.compile(r"^select top \(")
+# What a set block's body starts with when the grammar reads it as SQL.
+QUERY_NODES = {"with_clause", "command", "set_operation", "values_clause"}
+# Data in a set block: a YAML key, an apostrophe inside a word, or a run of
+# five words of which at most half are SQL's.
+SIGNS = {"YAML": re.compile(r"(?m)^\s*-?\s*[A-Za-z_][\w-]*:(\s|$)"),
+         "an apostrophe in a word": re.compile(r"[A-Za-z]'[a-z]")}
+WORD_RUN = re.compile(r"\b[A-Za-z]+(?: [A-Za-z]+){4,}\b")
+SQL_WORDS = {
+    "select", "from", "where", "and", "or", "not", "on", "by", "when", "then",
+    "else", "in", "is", "like", "between", "having", "as", "join", "set", "case",
+    "using", "distinct", "null", "true", "false", "group", "order", "union", "all",
+    "left", "right", "inner", "outer", "cross", "full", "with", "into", "table",
+    "exists", "asc", "desc", "for", "to", "of", "end",
+}
+SQL_WORD = re.compile(rf"\b(?:{'|'.join(sorted(SQL_WORDS))})\b", re.IGNORECASE)
+# The tags that open and close a definition in a macro file, by word.
+DEFINITIONS = {b"macro": 1, b"endmacro": -1, b"test": 1, b"endtest": -1,
+               b"materialization": 1, b"endmaterialization": -1,
+               b"snapshot": 1, b"endsnapshot": -1}
+# The class of a bracket whose two sides stand under different conditions.
+UNPAIRED = "benign or bug"
+
+
+class DbtBlocks(jinja2.ext.Extension):
+    """dbt's `test`, `materialization` and `snapshot` blocks, parsed as macros."""
+
+    tags: ClassVar[set[str]] = {"test", "materialization", "snapshot"}
+
+    def parse(self, parser: jinja2.parser.Parser) -> nodes.Macro:
+        """Return the block as a macro named after its tag; skip its head."""
+        token = next(parser.stream)
+        while parser.stream.current.type != "block_end":
+            next(parser.stream)
+        body = parser.parse_statements((f"name:end{token.value}",), drop_needle=True)
+        return nodes.Macro(token.value, [], [], body, lineno=token.lineno)
+
+
+ENVIRONMENT = jinja2.Environment(
+    extensions=["jinja2.ext.do", "jinja2.ext.loopcontrols", DbtBlocks],
+    keep_trailing_newline=True,
+    autoescape=jinja2.select_autoescape(default_for_string=False))
 
 
 class CommandError(Exception):
@@ -65,16 +141,10 @@ class Rule(NamedTuple):
     severity: str
     fix: str
     section: str
-    match: Callable[..., Finding | None] | None
+    match: Callable[["Site"], Finding | None] | None
 
 
-# The rules, tried in this order; the first that matches decides.
-RULES: dict[str, Rule] = {
-    "unknown": Rule("none of the above", "warning", "no", "Triage", None),
-}
-
-
-def nodes(node: tree_sitter.Node) -> Iterator[tree_sitter.Node]:
+def nodes_of(node: tree_sitter.Node) -> Iterator[tree_sitter.Node]:
     """Yield NODE and every node under it, named or not, in preorder."""
     cursor = node.walk()
     while True:
@@ -92,9 +162,9 @@ def first_error(root: tree_sitter.Node) -> tree_sitter.Node | None:
     The first in preorder, as `tree-sitter parse --cst` lists them, then its
     first such descendant, and so on.
     """
-    found = next((n for n in nodes(root) if n.is_error or n.is_missing), None)
+    found = next((n for n in nodes_of(root) if n.is_error or n.is_missing), None)
     while found is not None:
-        deeper = next((n for n in nodes(found)
+        deeper = next((n for n in nodes_of(found)
                        if n != found and (n.is_error or n.is_missing)), None)
         if deeper is None:
             return found
@@ -109,14 +179,488 @@ def position(source: bytes, offset: int) -> tuple[int, int]:
     return source.count(b"\n", 0, offset) + 1, column
 
 
-def examine(source: bytes, parsers: dict[str, tree_sitter.Parser],
-            family: str) -> Finding | None:
-    """Return the finding at SOURCE's first error with FAMILY, None when clean."""
-    error = first_error(parsers[family].parse(source).root_node)
-    if error is None:
+def template(source: bytes) -> nodes.Template:
+    """Return Jinja2's tree of SOURCE, an empty one where Jinja2 cannot parse it."""
+    try:
+        return ENVIRONMENT.parse(source.decode())
+    except (jinja2.TemplateSyntaxError, UnicodeDecodeError):
+        return nodes.Template([])
+
+
+def units(root: tree_sitter.Node) -> list[tree_sitter.Node]:
+    """Return ROOT's leaves in order, each Jinja node and comment as one unit."""
+    found = []
+    cursor = root.walk()
+    descend = True
+    while True:
+        node = cursor.node
+        if descend and (node.type in JINJA_UNITS or node.child_count == 0):
+            found.append(node)
+            descend = False
+        if descend and cursor.goto_first_child():
+            continue
+        while not cursor.goto_next_sibling():
+            if not cursor.goto_parent():
+                return found
+        descend = True
+
+
+def before(node: tree_sitter.Node) -> Iterator[tree_sitter.Node]:
+    """Yield what precedes NODE, nearest first, up to the root.
+
+    Its earlier siblings, then its parent, the parent's earlier siblings,
+    and so on.
+    """
+    while node is not None:
+        sibling = node.prev_sibling
+        while sibling is not None:
+            yield sibling
+            sibling = sibling.prev_sibling
+        node = node.parent
+        if node is not None:
+            yield node
+
+
+def pair(source: bytes, found: list[nodes.Node], offsets: list[int]
+         ) -> dict[int, nodes.Node]:
+    """Return each of OFFSETS paired with a node of FOUND, by line then order.
+
+    FOUND are Jinja2's nodes of one kind, OFFSETS the starts of the grammar's
+    nodes of that kind, both in the order of the text; a line where their
+    counts differ pairs nothing (decision 2).
+    """
+    lines: dict[int, tuple[list, list]] = {}
+    for node in found:
+        lines.setdefault(node.lineno, ([], []))[0].append(node)
+    for offset in offsets:
+        lines.setdefault(position(source, offset)[0], ([], []))[1].append(offset)
+    return {offset: node for jinja, grammar in lines.values()
+            if len(jinja) == len(grammar)
+            for node, offset in zip(jinja, grammar, strict=True)}
+
+
+def polarity(test: nodes.Node, *, holds: bool) -> tuple[nodes.Node, bool]:
+    """Return TEST and HOLDS with every leading `not` removed into HOLDS."""
+    while isinstance(test, nodes.Not):
+        test, holds = test.node, not holds
+    return test, holds
+
+
+class Site:
+    """A failing file as the rules read it.
+
+    The project's family's tree and its first error, the other family's
+    tree, Jinja2's tree, and the else view's tags and blocks; a Jinja2 node
+    is joined to the grammar's node of its kind by line, then by order.
+    """
+
+    def __init__(self, source: bytes, path: str,
+                 parsers: dict[str, tree_sitter.Parser], family: str,
+                 root: tree_sitter.Node) -> None:
+        """Read SOURCE at PATH, whose tree with FAMILY is ROOT, a failing one."""
+        self.source, self.path, self.root = source, path, root
+        self.node = first_error(root)
+        self.parser = parsers[family]
+        self.other = parsers[OTHER[family]].parse(source).root_node
+        # Snowflake's family fails where the standard one reads the file.
+        self.dialect = family == "snowflake" and first_error(self.other) is None
+        self.tree = template(source)
+        tags = else_view.tags(source)
+        self.words = {tag.start: tag for tag in tags}
+        self.blocks = else_view.blocks(tags, len(source))
+        self.units = units(root)
+
+    @functools.cached_property
+    def ifs(self) -> list[tuple[nodes.If, else_view.Block]]:
+        """Each `if` block, with Jinja2's `If`, its `elif`s left out."""
+        starts = {b.opening.start: b for b in self.blocks if b.opening.word == b"if"}
+        found = list(self.tree.find_all(nodes.If))
+        elifs = {id(e) for n in found for e in n.elif_}
+        opening = [n for n in found if id(n) not in elifs]
+        paired = pair(self.source, opening, list(starts))
+        return [(node, starts[start]) for start, node in sorted(paired.items())]
+
+    @functools.cached_property
+    def sets(self) -> dict[int, nodes.AssignBlock]:
+        """Each set block's `AssignBlock`, by its tag's start."""
+        starts = [n.start_byte for n in nodes_of(self.root)
+                  if n.type == "jinja_block_tag" and n.start_byte in self.words
+                  and self.words[n.start_byte].word == b"set"]
+        return pair(self.source, list(self.tree.find_all(nodes.AssignBlock)), starts)
+
+    @functools.cached_property
+    def conditionals(self) -> dict[int, nodes.CondExpr]:
+        """Each `{{ a if c }}` whose `{{ }}` holds nothing else, by its start."""
+        found = [n for n in nodes_of(self.root) if n.type == "jinja_conditional"]
+        paired = pair(self.source, list(self.tree.find_all(nodes.CondExpr)),
+                      [n.start_byte for n in found])
+        return {n.parent.start_byte: paired[n.start_byte] for n in found
+                if n.start_byte in paired and n.parent.type == "jinja_expression"
+                and n.parent.named_children == [n]}
+
+    def scope(self, node: tree_sitter.Node) -> tuple[list, tree_sitter.Node | None]:
+        """Return NODE and what precedes it in its statement, and its boundary.
+
+        What precedes comes nearest first; the boundary is None at the
+        file's start. `;` is a boundary, and the tag of a set block, a
+        macro, a call or a dbt block, and their end tags.
+        """
+        seen = []
+        for found in [node, *before(node)]:
+            tag = self.words.get(found.start_byte)
+            tag = tag if found.type in JINJA_UNITS else None
+            if found.type == ";" or (tag is not None and (
+                    tag.word in BOUNDARY_WORDS or found.start_byte in self.sets)):
+                return seen, found
+            seen.append(found)
+        return seen, None
+
+    def end_tag(self, block: else_view.Block) -> else_view.Tag | None:
+        """Return BLOCK's end tag, the tag that ends where BLOCK ends."""
+        return next((t for t in self.words.values() if t.end == block.end), None)
+
+    def condition_at(self, offset: int) -> tuple[nodes.Node | None, bool, int]:
+        """Return the condition under which OFFSET renders, by its innermost `if`.
+
+        Its test without a leading `not`, whether the test holds there, and
+        the start of the innermost `for` block around, -1 for none. Under no
+        `if`, the test is None; in an `elif` branch, Ellipsis.
+        """
+        holding = [(n, b) for n, b in self.ifs if b.opening.end <= offset < b.end]
+        loop = max((b.opening.start for b in self.blocks if b.opening.word == b"for"
+                    and b.opening.end <= offset < b.end), default=-1)
+        if not holding:
+            return None, True, loop
+        test, block = holding[-1]
+        passed = [t.word for t in block.branches if t.end <= offset]
+        if b"elif" in passed:
+            return Ellipsis, True, loop
+        return (*polarity(test.test, holds=not passed), loop)
+
+
+def matched(site: Site, rule: str, note: str, where: int = -1,
+            klass: str | None = None) -> Finding:
+    """Return RULE's finding at SITE's first error, NOTE saying what it saw."""
+    return Finding(rule, klass or RULES[rule].klass, note, site.node.start_byte, where)
+
+
+def anchor(site: Site) -> tree_sitter.Node:
+    """Return where a walk back to the first error's statement starts.
+
+    A MISSING node's parent, whose construct it closes, unless the root;
+    else the error's first leaf in the text.
+    """
+    if site.node.is_missing:
+        parent = site.node.parent
+        return parent if parent.parent is not None else site.node
+    return next((n for n in nodes_of(site.node)
+                 if n.child_count == 0 and not n.is_missing), site.node)
+
+
+def region(site: Site) -> list[tree_sitter.Node]:
+    """Return the units of the first error, then the first unit that renders after.
+
+    Error recovery puts the cause inside a wide ERROR, or just after it.
+    """
+    start, end = site.node.start_byte, site.node.end_byte
+    inside = [u for u in site.units if start <= u.start_byte < end]
+    after = next((u for u in site.units
+                  if u.type not in SILENT and u.start_byte >= end), None)
+    return inside + ([after] if after is not None and after not in inside else [])
+
+
+def spelt(found: list[tree_sitter.Node]) -> str:
+    """Return the units FOUND as words: a TYPED type, its own or its parent's.
+
+    A unit of no TYPED type is spelt by its text, in lower case.
+    """
+    return " ".join(next((t for t in (u.type, u.parent.type) if t in TYPED), None)
+                    or u.text.decode(errors="replace").lower()
+                    for u in found if u.type not in SILENT)
+
+
+def set_block(site: Site) -> tuple[nodes.AssignBlock, tree_sitter.Node] | None:
+    """Return the set block whose body holds the first error, and its tag, if any."""
+    _, start = site.scope(anchor(site))
+    block = site.sets.get(start.start_byte) if start is not None else None
+    return None if block is None else (block, start)
+
+
+def sql_body(tag: tree_sitter.Node) -> bool:
+    """Say whether the grammar reads the body after TAG, a set block's, as SQL."""
+    first = tag.next_named_sibling
+    while first is not None and first.type in SILENT:
+        first = first.next_named_sibling
+    return first is not None and (first.type in QUERY_NODES or (
+        first.type == "select_clause" and first.children[0].type == "select"))
+
+
+def body_text(block: nodes.AssignBlock) -> tuple[str, bool]:
+    """Return the text of BLOCK's body outside its Jinja, and whether it holds none."""
+    data = [n for o in block.body for n in getattr(o, "nodes", [o])]
+    text = "".join(n.data for n in data if isinstance(n, nodes.TemplateData))
+    return text, all(isinstance(n, nodes.TemplateData) for n in data)
+
+
+class Bracket(NamedTuple):
+    """The bracket at a first error.
+
+    SIGN is 1 for a stray `)`, -1 for a MISSING one; OPENED and CLOSED,
+    where its `(` and its `)` stand; OTHER, the condition of its side in the
+    SQL, as Site.condition_at gives it.
+    """
+
+    sign: int
+    opened: int
+    closed: int
+    other: tuple
+
+
+def bracket_error(site: Site) -> Bracket | None:
+    """Return the bracket at SITE's first error, if it is one.
+
+    A MISSING `)`, its `(` the opener of the construct it closes; or a `)`
+    that the parser left in an ERROR of the error's region, its `(` at 0.
+    """
+    node = site.node
+    if node.is_missing and node.type == ")":
+        opener = next((c for c in node.parent.children if c.type.endswith("(")), None)
+        start = opener.start_byte if opener else node.parent.start_byte
+        return Bracket(-1, start, node.start_byte, site.condition_at(start))
+    stray = next((u for u in region(site)
+                  if u.type == ")" and u.parent.type == "ERROR"), None)
+    if stray is None:
         return None
-    return Finding("unknown", RULES["unknown"].klass,
-                   "no rule matches the first error", error.start_byte)
+    return Bracket(1, 0, stray.start_byte, site.condition_at(stray.start_byte))
+
+
+def judged(site: Site, rule: str, note: str, where: int,
+           sides: tuple[tuple, tuple]) -> Finding:
+    """Return RULE's finding for a bracket whose `(` and `)` render under SIDES.
+
+    Paired, benign: the same condition in the same loop, or `loop.first`
+    and `loop.last` of one loop. Otherwise the how-to's "benign or bug".
+    """
+    opener, closer = sides
+    loops = [s[0].attr if isinstance(s[0], nodes.Getattr) and s[1]
+             and getattr(s[0].node, "name", None) == "loop" else None for s in sides]
+    if Ellipsis not in (opener[0], closer[0]) and (opener == closer or (
+            loops == ["first", "last"] and opener[2] == closer[2] != -1)):
+        return matched(site, rule, note, where, "benign")
+    return matched(site, rule, f"{note}; its two sides render under different"
+                   " conditions: render each branch", where, UNPAIRED)
+
+
+def strings(node: nodes.CondExpr) -> list[tuple[str, bool]]:
+    """Return NODE's values, `'a' if c else 'b'`, each with the test's truth.
+
+    None unless each value is a constant string.
+    """
+    values = [(node.expr1, True), (node.expr2, False)]
+    values = [(v, holds) for v, holds in values if v is not None]
+    if not all(isinstance(v, nodes.Const) and isinstance(v.value, str)
+               for v, _ in values):
+        return []
+    return [(v.value, holds) for v, holds in values]
+
+
+def jinja_floor_division(site: Site) -> Finding | None:
+    """Match Jinja's `//`, which Snowflake's family reads as a comment."""
+    if not site.dialect:
+        return None
+    last = site.node.end_point.row + 1
+    found = [n.lineno for n in site.tree.find_all(nodes.FloorDiv) if n.lineno <= last]
+    if not found:
+        return None
+    return matched(site, "jinja-floor-division",
+                   f"Jinja's `//` at line {found[0]}, a comment to Snowflake's family")
+
+
+def dialect_escape(site: Site) -> Finding | None:
+    """Match a backslash in a SQL string, an escape to Snowflake's family."""
+    if not site.dialect:
+        return None
+    row = anchor(site).start_point.row
+    if not any(n.type == "string" and n.start_point.row <= row <= n.end_point.row
+               and b"\\" in n.text for n in nodes_of(site.other)):
+        return None
+    return matched(site, "dialect-escape", "a backslash in a string, an escape to"
+                   " Snowflake's family; the standard family reads the file")
+
+
+def statement(site: Site) -> Finding | None:
+    """Match a statement other than a query: a command opens it."""
+    seen, _ = site.scope(anchor(site))
+    command = next((n for n in seen if n.type == "command"), None)
+    if command is None:
+        return None
+    word = command.children[0].text.lower().decode(errors="replace")
+    return matched(site, "statement", f"a `{word}` statement")
+
+
+def grammar_gap(site: Site) -> Finding | None:
+    """Match valid SQL that the grammar lacks, at the error or at its select's head."""
+    words = spelt(region(site))
+    name = next((n for n, pattern in GAPS.items() if pattern.search(words)), None)
+    clause = next((n for n in [site.node, *before(site.node)]
+                   if n.type == "select_clause"), None)
+    if name is None and clause is not None and TOP.search(spelt(units(clause)[:3])):
+        name = "select top (expression)"
+    return None if name is None else matched(site, "grammar-gap", f"`{name}`")
+
+
+def fixture(site: Site) -> Finding | None:
+    """Match a test's expected output: a set block of SQL that an assertion reads."""
+    found = set_block(site)
+    if found is None or "tests" not in PurePosixPath(site.path).parts \
+            or not sql_body(found[1]):
+        return None
+    name = getattr(found[0].target, "name", None)
+    for call in site.tree.find_all(nodes.Call):
+        callee = getattr(call.node, "name", getattr(call.node, "attr", ""))
+        if "assert" in callee and name in {n.name for n in call.find_all(nodes.Name)}:
+            return matched(site, "fixture", f"`{name}` is asserted, a test's expected"
+                           " output")
+    return None
+
+
+def set_block_data(site: Site) -> Finding | None:
+    """Match prose, a message or YAML in a set block, read as a select list."""
+    found = set_block(site)
+    if found is None or sql_body(found[1]):
+        return None
+    text, plain = body_text(found[0])
+    signs = [name for name, pattern in SIGNS.items() if pattern.search(text)]
+    signs += ["prose" for run in WORD_RUN.findall(text)
+              if 2 * len(SQL_WORD.findall(run)) <= len(run.split())]
+    if not signs:
+        return None
+    line = found[1].start_point.row + 1
+    jinja = "no Jinja in it" if plain else "Jinja in it"
+    return matched(site, "set-block-data", f"{signs[0]} in the set block at line"
+                   f" {line}, {jinja}", found[1].start_byte)
+
+
+def stray_closer(site: Site) -> Finding | None:
+    """Match a `}` or `%}` outside any macro of a file under `macros/`.
+
+    dbt reads such a file for its macros and never renders the text between
+    them; the tags give the depth of macros and dbt blocks at the stray.
+    """
+    if "macros" not in PurePosixPath(site.path).parts:
+        return None
+    strays = [u.start_byte for u in region(site)
+              if site.source.startswith((b"}", b"%}"), u.start_byte)]
+    outside = [s for s in strays if not sum(
+        DEFINITIONS.get(t.word, 0) for t in site.words.values() if t.end <= s)]
+    if not outside:
+        return None
+    return matched(site, "stray-closer", "a stray closer outside any macro",
+                   outside[0])
+
+
+def bracket_in_string(site: Site) -> Finding | None:
+    """Match a bracket in a string of `{{ 'x (' if c }}`, its other side in SQL."""
+    bracket = bracket_error(site)
+    if bracket is None:
+        return None
+    found = [(start, (*polarity(node.test, holds=holds), site.condition_at(start)[2]))
+             for start, node in site.conditionals.items()
+             for value, holds in strings(node)
+             if bracket.opened <= start < bracket.closed
+             and bracket.sign * (value.count("(") - value.count(")")) > 0]
+    if not found:
+        return None
+    start, side = found[-1]
+    note = f"a bracket in the string at line {position(site.source, start)[0]}"
+    # The `(`'s side first: the string's for a stray `)`, else the SQL's.
+    return judged(site, "bracket-in-string", note, start,
+                  (side, bracket.other)[::bracket.sign])
+
+
+def brackets(found: list[tree_sitter.Node], start: int, end: int) -> int:
+    """Return how many more `(` than `)` the units FOUND hold in [START, END).
+
+    A unit whose type ends in `(`, as `as (` does, opens one; MISSING ones
+    are not in the text.
+    """
+    inside = [u.type for u in found
+              if start <= u.start_byte < end and not u.is_missing]
+    return sum(t.endswith("(") for t in inside) - inside.count(")")
+
+
+def bracket_in_else(site: Site) -> Finding | None:
+    """Match a bracket in an `else` branch, which the parser skips."""
+    bracket = bracket_error(site)
+    if bracket is None:
+        return None
+    blank = else_view.blank(site.source, else_view.cuts(site.blocks))
+    viewed = units(site.parser.parse(blank).root_node)
+    found = []
+    for node, block in site.ifs:
+        end = site.end_tag(block)
+        if [t.word for t in block.branches] != [b"else"] or end is None or not (
+                bracket.opened <= block.opening.start < block.branches[0].end
+                <= bracket.closed):
+            continue
+        middle = block.branches[0]
+        change = brackets(viewed, middle.end, end.start) - \
+            brackets(site.units, block.opening.end, middle.start)
+        if bracket.sign * change > 0:
+            loop = site.condition_at(middle.end)[2]
+            found.append((block, (*polarity(node.test, holds=False), loop)))
+    if not found:
+        return None
+    block, side = found[-1]
+    middle = block.branches[0].start
+    note = f"a bracket in the `else` at line {position(site.source, middle)[0]}"
+    return judged(site, "bracket-in-else", note, block.opening.start,
+                  (side, bracket.other)[::bracket.sign])
+
+
+# The rules, tried in this order; the first that matches decides.
+RULES: dict[str, Rule] = {
+    "jinja-floor-division": Rule("not to rewrite: grammar gap", "note", "no",
+                                 "Triage", jinja_floor_division),
+    "dialect-escape": Rule("not benign", "note", "no", "Triage", dialect_escape),
+    "statement": Rule("not to rewrite", "note", "no", "What to leave", statement),
+    "grammar-gap": Rule("not to rewrite", "note", "no", "What to report",
+                        grammar_gap),
+    "fixture": Rule("not to rewrite", "note", "no", "What to leave", fixture),
+    "set-block-data": Rule("benign, a workaround", "note",
+                           "with --set-blocks, no Jinja in it", "Data in a set block",
+                           set_block_data),
+    "stray-closer": Rule("benign", "warning", "yes", "A stray closer", stray_closer),
+    "bracket-in-string": Rule("benign when paired, else benign or bug", "warning",
+                              "when paired", "A bracket in a string",
+                              bracket_in_string),
+    "bracket-in-else": Rule("benign when paired, else benign or bug", "warning",
+                            "when paired, negating a `not` only",
+                            "A bracket in an `else`", bracket_in_else),
+    "unknown": Rule("none of the above", "warning", "no", "Triage", None),
+}
+
+
+def read(source: bytes, path: str, parsers: dict[str, tree_sitter.Parser],
+         family: str) -> Site | None:
+    """Return the site of SOURCE at PATH read with FAMILY, None when it is clean."""
+    root = parsers[family].parse(source).root_node
+    error = first_error(root)
+    return None if error is None else Site(source, path, parsers, family, root)
+
+
+def classify(site: Site) -> Finding:
+    """Return the finding of the first rule that matches SITE, else unknown's."""
+    found = (rule.match(site) for rule in RULES.values() if rule.match is not None)
+    return next((f for f in found if f is not None),
+                matched(site, "unknown", "no rule matches the first error"))
+
+
+def examine(source: bytes, path: str, parsers: dict[str, tree_sitter.Parser],
+            family: str) -> Finding | None:
+    """Return the finding of SOURCE at PATH read with FAMILY, None when it is clean."""
+    site = read(source, path, parsers, family)
+    return None if site is None else classify(site)
 
 
 def report(path: str, source: bytes, finding: Finding) -> str:
@@ -186,7 +730,7 @@ def run(options: argparse.Namespace, parsers: dict[str, tree_sitter.Parser]) -> 
         except OSError as error:
             message = f"{path}: {error.strerror}"
             raise CommandError(message) from error
-        finding = examine(source, parsers, options.family)
+        finding = examine(source, str(path), parsers, options.family)
         if finding is not None:
             sys.stdout.write(report(str(path), source, finding) + "\n")
             warned |= RULES[finding.rule].severity == "warning"
