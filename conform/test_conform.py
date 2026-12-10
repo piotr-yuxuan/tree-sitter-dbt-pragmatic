@@ -330,6 +330,18 @@ select 1
         self.assertEqual(finding.rule, "bracket-in-string")
         self.assertNotEqual(finding.klass, "benign")
 
+    def test_bracket_under_an_outer_if(self) -> None:
+        """An `if` around one side only, paired or not, makes the sides differ."""
+        for opening in ["{% if u %}", "{%\n  if u %}"]:
+            text = opening + """{{ 'with x as (' if a }}{% endif %}
+select 1
+{% if a %}) select 2{% endif %}
+"""
+            finding = found(text)
+            self.assertEqual((finding.rule, finding.klass),
+                             ("bracket-in-string", "benign or bug"), opening)
+            self.assertEqual(fixed(text), text, opening)
+
     def test_rule_unknown(self) -> None:
         """No rule: unknown, at the first error; a kind the plan cut is unknown."""
         text = "select * from {{ ref('payments') }}\n{{ live_only() }}\nand not d\n"
