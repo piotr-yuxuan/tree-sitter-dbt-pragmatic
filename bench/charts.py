@@ -110,17 +110,21 @@ def table(markdown: str) -> Table:
 def tables(text: str) -> dict[str, dict[str, Table]]:
     """Return bench/support's tables in TEXT, per set and family; stop on a wrong one.
 
-    A set's tables must have the same units, in the same order.
+    A set and family has one table; a set's tables have the same files' count
+    and the same units, in the same order.
     """
     found: dict[str, dict[str, Table]] = {}
     for match in TABLE.finditer(text):
+        where = f"{match['set']}, {match['family']} family"
+        if match["family"] in found.get(match["set"], {}):
+            sys.exit(f"{where}: a second table")
         try:
             found.setdefault(match["set"], {})[match["family"]] = table(match["table"])
         except ValueError as error:
-            sys.exit(f"{match['set']}, {match['family']} family: {error}")
+            sys.exit(f"{where}: {error}")
     for name, families in found.items():
-        if len({tuple(t.shares) for t in families.values()}) > 1:
-            sys.exit(f"{name}: its tables' units differ")
+        if len({(t.files, tuple(t.shares)) for t in families.values()}) > 1:
+            sys.exit(f"{name}: its tables' files or units differ")
     return found
 
 
