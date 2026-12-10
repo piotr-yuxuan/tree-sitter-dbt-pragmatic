@@ -81,7 +81,9 @@ value is Jinja2's, decoded.
 
 ## Rules
 
-Tried in this order, the first that matches deciding.
+Tried in this order, the first that matches deciding. A rule that reads a
+file's folder reads its path within its project: from the nearest folder
+above it that holds a `dbt_project.yml`, else the path as given.
 
 | Rule | Class | Severity | Fix |
 |---|---|---|---|
@@ -111,12 +113,13 @@ Tried in this order, the first that matches deciding.
   string, a number or `{{ }}`, or `model` followed by a quoted identifier;
   or the error's select clause starts `select top (`.
 - `fixture`: the error is in a set block whose body the grammar reads as
-  SQL, in a file under a `tests/` folder, and a call whose name holds
-  `assert` takes the block's variable.
+  SQL, in a file whose path within its project has a `tests/` folder,
+  and a call whose name holds `assert` takes the block's variable.
 - `set-block-data`: the error is in a set block whose body the grammar
   does not read as SQL, whose text shows a YAML key, an apostrophe inside
   a word, or five words in a row of which at most half are SQL's.
-- `stray-closer`: in a file under a `macros/` folder, a `}` of the region
+- `stray-closer`: in a file whose path within its project starts with
+  `macros/`, dbt's default macro path, a `}` of the region
   stands outside any macro or dbt block, by the tags before it.
 - `bracket-in-string`: the error is a stray `)` or a MISSING one, and a
   `{{ 'a' if c }}` or `{{ 'a' if c else 'b' }}` of constant strings
@@ -183,8 +186,8 @@ they are on other projects.
 
 - One line per file: the first error's. A file with two causes shows the
   second once the first is fixed.
-- `macros/` and `tests/` are read in the path as given: a project whose
-  macros live elsewhere gets `unknown` for a stray closer.
+- `macros/` is dbt's default macro path: in a project whose
+  `macro-paths` name another folder, a stray closer is `unknown`.
 - A Jinja2 node and the grammar's are joined by line: two nodes of a kind
   that nest on one line may be joined wrongly; a fix is then refused by
   Jinja2's reading of the edit.
