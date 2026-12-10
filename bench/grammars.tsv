@@ -1,0 +1,4 @@
+# The external SQL grammar that bench/support measures beside ours: the
+# gh-pages deployment of tree-sitter-sql 0.3.13, which holds its generated
+# src/parser.c, the commit at which nvim-treesitter pins its sql parser.
+DerekStride/tree-sitter-sql	2d088525f3f986108d969dab526a0d7129281e24
