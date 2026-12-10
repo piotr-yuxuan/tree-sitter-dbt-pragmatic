@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,16 +70,19 @@ def recipes() -> tuple[str, dict[str, set[str]]]:
 
     A rule block starts with `id: NAME`. recipes.tsv, after its header, has
     rows `NAME<TAB>path:line`, a fix's replacement after another tab, or
-    `NAME<TAB>-` for no match; every rule has a row, every row a rule.
+    `NAME<TAB>-` for no match; every rule has a row, every row a rule, and
+    no two blocks share a name.
     """
     rules = [block for block in BLOCK.findall(GUIDE.read_text()) if RULE.search(block)]
-    names = {rule.partition("\n")[0].removeprefix("id: ") for rule in rules}
+    names = [rule.partition("\n")[0].removeprefix("id: ") for rule in rules]
     table = (HERE / "recipes.tsv").read_text().splitlines()[1:]
     rows = [row.split("\t", 1) for row in table]
-    differ = sorted(names ^ {rule for rule, _ in rows})
-    if differ:
+    differ = sorted(set(names) ^ {rule for rule, _ in rows})
+    twice = sorted(Counter(names) - Counter(set(names)))
+    if differ or twice:
         message = ("use-from-an-agent.md's rule blocks, by their first line "
-                   f"`id: NAME`, and recipes.tsv's rows differ: {differ}")
+                   f"`id: NAME`, and recipes.tsv's rows differ: {differ}; "
+                   f"names of more than one block: {twice}")
         raise SystemExit(message)
     expected: dict[str, set[str]] = {name: set() for name in names}
     for rule, match in rows:
