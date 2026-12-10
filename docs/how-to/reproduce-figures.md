@@ -1,12 +1,13 @@
 # Reproduce the support figures
 
-The README's support figures count, in the `.sql` files of two sets of
+The support figures are [the tables below](#the-figures), which the
+README draws as charts. They count, in the `.sql` files of two sets of
 public dbt projects pinned at their commits, how many of five units each
 grammar reads, and what share. They are those of the grammar of plan
 020's merge and the `conform` of plan 022's; a later change of either
-changes them, and then the README.
+changes them, the README's charts, and its line that names these merges.
 
-## Fetch, generate, count
+## Fetch, generate, count, draw
 
 In `nix develop`, from the repository's root. In a checkout whose path
 holds a space, run `export NIX_LDFLAGS="${NIX_LDFLAGS#-rpath $out/lib }"`
@@ -48,6 +49,14 @@ first: the shell's `-rpath` of its own output folder splits at the space.
 
    It prints the four tables below, and on standard error a line
    `unlexed: PATH` per file that Jinja2 cannot lex (none).
+
+5. Draw the README's charts, once the tables below are those that step 4
+   printed. `bench/charts` writes `docs/support-tuned.svg` and
+   `docs/support-held-out.svg`:
+
+   ```bash
+   bench/charts docs/how-to/reproduce-figures.md docs
+   ```
 
 ## The figures
 
