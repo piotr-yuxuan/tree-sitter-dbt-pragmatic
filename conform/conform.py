@@ -34,6 +34,7 @@ import re
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
+from types import EllipsisType
 from typing import ClassVar, NamedTuple
 
 import jinja2
@@ -97,6 +98,9 @@ DEFINITIONS = {b"macro": 1, b"endmacro": -1, b"test": 1, b"endtest": -1,
 BOUNDARY_WORDS = DEFINITIONS.keys() | {b"endset", b"call", b"endcall"}
 # The class of a bracket whose two sides stand under different conditions.
 UNPAIRED = "benign or bug"
+# The innermost conditions of a bracket's two sides that pair them in a loop.
+LOOP_ENDS = tuple((nodes.Getattr(nodes.Name("loop", "load"), end, "load"), True)
+                  for end in ("first", "last"))
 # The class of a note that `fix` prints per edit.
 FIXED = "fixed"
 # The most edits `fix` makes to one file.
@@ -330,27 +334,28 @@ class Site:
         """Return BLOCK's end tag, the tag that ends where BLOCK ends."""
         return next((t for t in self.words.values() if t.end == block.end), None)
 
-    def loop_at(self, offset: int) -> int:
-        """Return the start of the innermost `for` block around OFFSET, -1 for none."""
-        return max((b.opening.start for b in self.blocks if b.opening.word == b"for"
-                    and b.opening.end <= offset < b.end), default=-1)
+    def condition_at(self, offset: int, *inner: tuple) -> tuple | EllipsisType:
+        """Return the conditions under which OFFSET renders, outermost first.
 
-    def condition_at(self, offset: int) -> tuple[nodes.Node | None, bool, int]:
-        """Return the condition under which OFFSET renders, by its innermost `if`.
-
-        Its test without a leading `not`, whether the test holds there, and
-        Site.loop_at's loop. Under no `if`, the test is None; in an `elif`
-        branch, or in a block that Jinja2's tree does not pair, Ellipsis.
+        Each `for` block around it by its start, each `if` block by its test
+        without a leading `not` and whether the test holds there; then
+        INNER. Ellipsis in an `elif` branch, a `for`'s `else`, or a block
+        that Jinja2's tree does not pair.
         """
-        holding = [(n, b) for n, b in self.ifs if b.opening.end <= offset < b.end]
-        loop = self.loop_at(offset)
-        if not holding:
-            return None, True, loop
-        node, block = holding[-1]
-        passed = [t.word for t in block.branches if t.end <= offset]
-        if node is None or b"elif" in passed:
-            return Ellipsis, True, loop
-        return (*polarity(node.test, holds=not passed), loop)
+        paired = {b.opening.start: n for n, b in self.ifs}
+        chain = []
+        for block in self.blocks:
+            if not block.opening.end <= offset < block.end:
+                continue
+            passed = [t.word for t in block.branches if t.end <= offset]
+            node = paired.get(block.opening.start)
+            if block.opening.word == b"for" and not passed:
+                chain.append(block.opening.start)
+            elif node is None or b"elif" in passed:
+                return Ellipsis
+            else:
+                chain.append(polarity(node.test, holds=not passed))
+        return (*chain, *inner)
 
 
 def matched(site: Site, rule: str, note: str, where: int = -1,
@@ -421,14 +426,14 @@ class Bracket(NamedTuple):
     """The bracket at a first error.
 
     SIGN is 1 for a stray `)`, -1 for a MISSING one; OPENED and CLOSED,
-    where its `(` and its `)` stand; OTHER, the condition of its side in the
-    SQL, as Site.condition_at gives it.
+    where its `(` and its `)` stand; OTHER, the conditions of its side in
+    the SQL, as Site.condition_at gives them.
     """
 
     sign: int
     opened: int
     closed: int
-    other: tuple
+    other: tuple | EllipsisType
 
 
 def bracket_error(site: Site) -> Bracket | None:
@@ -453,14 +458,15 @@ def judged(site: Site, rule: str, note: str, where: int,
            sides: tuple[tuple, tuple]) -> Finding:
     """Return RULE's finding for a bracket whose `(` and `)` render under SIDES.
 
-    Paired, benign: the same condition in the same loop, or `loop.first`
-    and `loop.last` of one loop. Otherwise the how-to's "benign or bug".
+    Paired, benign: the same conditions, every `if` and `for` around each,
+    or the same but for `loop.first` and `loop.last` innermost. Otherwise
+    the how-to's "benign or bug".
     """
     opener, closer = sides
-    loops = [s[0].attr if isinstance(s[0], nodes.Getattr) and s[1]
-             and getattr(s[0].node, "name", None) == "loop" else None for s in sides]
-    if Ellipsis not in (opener[0], closer[0]) and (opener == closer or (
-            loops == ["first", "last"] and opener[2] == closer[2] != -1)):
+    known = Ellipsis not in sides
+    ends = known and opener[-1:] + closer[-1:] == LOOP_ENDS \
+        and opener[:-1] == closer[:-1]
+    if known and (opener == closer or ends):
         return matched(site, rule, note, where, "benign")
     return matched(site, rule, f"{note}; its two sides render under different"
                    " conditions: render each branch", -1, UNPAIRED)
@@ -579,7 +585,7 @@ def bracket_in_string(site: Site) -> Finding | None:
     bracket = bracket_error(site)
     if bracket is None:
         return None
-    found = [(start, (*polarity(node.test, holds=holds), site.loop_at(start)))
+    found = [(start, site.condition_at(start, polarity(node.test, holds=holds)))
              for start, (node, _) in site.conditionals.items()
              for value, holds in strings(node)
              if bracket.opened <= start < bracket.closed
@@ -623,8 +629,7 @@ def bracket_in_else(site: Site) -> Finding | None:
         change = brackets(viewed, middle.end, end.start) - \
             brackets(site.units, block.opening.end, middle.start)
         if bracket.sign * change > 0:
-            loop = site.loop_at(middle.end)
-            found.append((block, (*polarity(node.test, holds=False), loop)))
+            found.append((block, site.condition_at(middle.end)))
     if not found:
         return None
     block, side = found[-1]
@@ -680,6 +685,8 @@ def swap_else(site: Site, where: int) -> tuple[int, int, bytes] | str:
     and the same branches, swapped.
     """
     node, block = next((n, b) for n, b in site.ifs if b.opening.start == where)
+    if node is None:
+        return "Jinja2's tree does not pair the `if` block"
     tags = [block.opening, block.branches[0], site.end_tag(block)]
     lefts = [mark(site.source[t.start + 2:t.start + 3]) for t in tags]
     rights = [mark(t.rest.rstrip()[-1:]) for t in tags]
