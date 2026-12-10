@@ -24,6 +24,7 @@ test/corpus/          the cases, shared; test/highlight/ the highlight tests; te
 queries/              highlights by nvim-treesitter's names: sql/ for every parser, jinja/ adds Jinja's and refs.scm
 bench/                the benchmark on the pinned corpus: run, compare, baseline/, gates, refs, edits, ...
 else-view/            the else view, a second parse of else branches (docs/else-view.md)
+conform/              conform.py, the linter of docs/reference/conform.md, and its tests
 tests/                Emacs's and ast-grep's loading tests, refs.scm on the fixtures
 docs/                 how-to, reference and explanation
 tree-sitter.json      the parsers, their names and the version
