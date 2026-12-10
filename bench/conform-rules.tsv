@@ -1,0 +1,53 @@
+path	fails	rule	class	fix
+corpus/tuva-health__tuva/macros/cross_database_utils/load_seed.sql	both	statement	not to rewrite	none
+corpus/elementary-data__dbt-data-reliability/integration_tests/dbt_project/macros/vertica_seed_override.sql	both	statement	not to rewrite	none
+corpus/elementary-data__dbt-data-reliability/macros/edr/tests/test_ai_data_validation.sql	both	grammar-gap	not to rewrite	none
+corpus/elementary-data__dbt-data-reliability/macros/utils/cross_db_utils/get_user_creation_query.sql	both	statement	not to rewrite	none
+corpus/elementary-data__dbt-data-reliability/macros/utils/table_operations/get_row_count.sql	both	stray-closer	benign	default
+corpus/fivetran__dbt_stripe/models/staging/stg_stripe__invoice.sql	both	unknown	none of the above	none
+corpus/fivetran__dbt_stripe/models/staging/stg_stripe__invoice_line_item.sql	both	unknown	none of the above	none
+corpus/fivetran__dbt_stripe/models/staging/stg_stripe__subscription.sql	both	unknown	none of the above	none
+corpus/brooklyn-data__dbt_artifacts/init-scripts/sqlserver/init.sql	both	statement	not to rewrite	none
+corpus/brooklyn-data__dbt_artifacts/macros/database_specific_helpers/type_helpers.sql	both	stray-closer	benign	default
+corpus/snowplow__dbt-snowplow-web/custom_example/models/snowplow_web_custom_modules/sessions/snowplow_web_sessions_custom.sql	both	unknown	none of the above	none
+corpus/dbt-labs__dbt-codegen/integration_tests/tests/test_generate_model_import_ctes.sql	both	fixture	not to rewrite	none
+corpus/dbt-labs__dbt-codegen/integration_tests/tests/test_generate_model_import_ctes_leading.sql	both	fixture	not to rewrite	none
+corpus/dbt-labs__dbt-codegen/integration_tests/tests/test_generate_model_yaml_upstream_descriptions.sql	both	set-block-data	benign, a workaround	set-blocks
+heldout/dbt-labs__dbt-utils/macros/jinja_helpers/_is_ephemeral.sql	both	set-block-data	benign, a workaround	none
+heldout/Datavault-UK__automate-dv/macros/internal/helpers/logging/error_messages.sql	both	set-block-data	benign, a workaround	none
+heldout/Datavault-UK__automate-dv/macros/materialisations/shared_helpers.sql	both	set-block-data	benign, a workaround	none
+heldout/Datavault-UK__automate-dv/macros/supporting/ghost_records/create_ghost_record.sql	both	set-block-data	benign, a workaround	set-blocks
+heldout/dbt-labs__dbt-audit-helper/macros/compare_all_columns.sql	both	bracket-in-else	benign	default
+heldout/dbt-labs__dbt-external-tables/integration_tests/macros/plugins/redshift/prep_external.sql	both	statement	not to rewrite	none
+heldout/dbt-labs__dbt-external-tables/integration_tests/macros/plugins/sqlserver/prep_external.sql	both	statement	not to rewrite	none
+heldout/dbt-labs__dbt-external-tables/macros/plugins/bigquery/create_external_table.sql	both	statement	not to rewrite	none
+heldout/dbt-labs__dbt-external-tables/macros/plugins/fabric/create_external_table.sql	both	statement	not to rewrite	none
+heldout/dbt-labs__dbt-external-tables/macros/plugins/redshift/refresh_external_table.sql	both	bracket-in-string	benign or bug	none
+heldout/dbt-labs__dbt-external-tables/macros/plugins/snowflake/snowpipe/get_copy_sql.sql	both	statement	not to rewrite	none
+heldout/ScalefreeCOM__datavault4dbt/macros/rehashing/single_entities/exasol/rehash_single_hub.sql	both	statement	not to rewrite	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/bigquery/control_snap_v0.sql	both	grammar-gap	not to rewrite	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/exasol/control_snap_v0.sql	both	grammar-gap	not to rewrite	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/fabric/control_snap_v0.sql	both	grammar-gap	not to rewrite	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/oracle/control_snap_v1.sql	both	grammar-gap	not to rewrite	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/postgres/nh_sat.sql	both	unknown	none of the above	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/redshift/link.sql	both	bracket-in-string	benign	default
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/redshift/nh_link.sql	both	bracket-in-string	benign	default
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/redshift/nh_sat.sql	both	unknown	none of the above	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/sqlserver/control_snap_v0.sql	both	grammar-gap	not to rewrite	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/synapse/control_snap_v0.sql	both	grammar-gap	not to rewrite	none
+heldout/Datavault-UK__automate-dv/macros/internal/helpers/logging/logging_helpers.sql	snowflake	jinja-floor-division	not to rewrite: grammar gap	none
+heldout/ScalefreeCOM__datavault4dbt/macros/supporting/hash_standardization.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/supporting/subtract_clocktick.sql	snowflake	jinja-floor-division	not to rewrite: grammar gap	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/exasol/hub.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/exasol/link.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/exasol/nh_link.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/exasol/ref_hub.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/oracle/hub.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/oracle/link.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/oracle/nh_link.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/oracle/ref_hub.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/trino/hub.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/trino/link.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/trino/nh_link.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/trino/rec_track_sat.sql	snowflake	dialect-escape	not benign	none
+heldout/ScalefreeCOM__datavault4dbt/macros/tables/trino/ref_hub.sql	snowflake	dialect-escape	not benign	none
