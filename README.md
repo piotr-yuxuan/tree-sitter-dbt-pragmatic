@@ -86,7 +86,7 @@ from [the how-to's tables](docs/how-to/reproduce-figures.md#the-figures), which 
   skips.
 
 On the files as [conform](docs/reference/conform.md)'s `fix` or `fix --set-blocks` leaves them, the Jinja parser reads
-at most 0.5 points more of each unit than *as is*.
+a few more units than *as is*; the how-to's tables give how many.
 
 *Tuned*: the 15 projects the grammar was developed on, 2,616 files.
 
