@@ -73,6 +73,16 @@ class Units(unittest.TestCase):
         source = b"{# c #}\rselect 1\r"
         self.assertEqual(support.units(source).queries, [source.index(b"select")])
 
+    def test_multibyte_offsets(self) -> None:
+        """Offsets count bytes, past multi-byte characters and CR LF alike."""
+        source = ("-- é €\r\n{% macro m() %}\r\nselect 1\r\n{% endmacro %}\r\n"
+                  "{# a\r\nb #}select 2\r\n").encode()
+        found = support.units(source)
+        self.assertEqual(found.macros, [(source.index(b"{% macro"),
+                                         end_of(source, b"{% endmacro %}"))])
+        self.assertEqual(found.queries, [source.index(b"select 1"),
+                                         source.index(b"select 2")])
+
     def test_cte_places(self) -> None:
         """A name and `as (` after `with`, `with recursive`, a comma, a line start."""
         source = (b"with recursive r as (select 1),\nb as (select 2), c as (\n"
@@ -113,10 +123,22 @@ class Read(unittest.TestCase):
         self.assertEqual(read(b"select 1;\nfoo bar\n")["lines"], (1, 2))
 
     def test_line_in_else(self) -> None:
-        """Text that the parser skips, an `else` branch to its end tag, is not read."""
+        """Text that the parser skips is not read.
+
+        The skipped branch runs from the `else` tag through the `endif` tag:
+        of five lines, the `if` tag's and the first branch's are read.
+        """
         result = read(b"{% if a %}\nselect 1\n{% else %}\nselect 2\n{% endif %}\n")
         self.assertEqual(result["lines"], (2, 5))
         self.assertEqual(result["queries"], (1, 2))
+
+    def test_missing_at_line_end(self) -> None:
+        """A MISSING node at a line's end, of no width, touches that line."""
+        self.assertEqual(read(b"select 1 from t where a in (1, 2\n")["lines"], (0, 1))
+
+    def test_gap_inside_error(self) -> None:
+        """A line inside a wide ERROR is not read, past a smaller gap within it."""
+        self.assertEqual(read(b"select (1\nselect 2\n")["lines"], (0, 2))
 
     def test_cells(self) -> None:
         """A cell is `N (P%)`, `N of M (P%)` where its total is not Count's."""

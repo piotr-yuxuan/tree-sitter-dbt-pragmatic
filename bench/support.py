@@ -83,7 +83,8 @@ def tokens(source: bytes) -> list[tuple[str, int, int, str]] | None:
 
     Jinja2 reads CR LF and a lone CR as LF: each token is found by its value
     from the end of the one before, in the text as Jinja2 reads it, and its
-    indices are mapped back to SOURCE's bytes.
+    indices are mapped back to SOURCE's bytes, an end through the character
+    before it. A token not found there is a bug, and raises.
     """
     try:
         raw = source.decode()
@@ -92,15 +93,17 @@ def tokens(source: bytes) -> list[tuple[str, int, int, str]] | None:
         return None
     dropped = {m.start() for m in re.finditer("\r\n", raw)}
     places = [i for i in range(len(raw) + 1) if i not in dropped]
+    stops = [0, *(i + 1 for i in places[:-1])]
     text = re.sub("\r\n?", "\n", raw)
     sizes = list(itertools.accumulate((len(c.encode()) for c in raw), initial=0))
     found, at = [], 0
     for _, kind, value in lexed:
         start = text.find(value, at)
         if start < 0:
-            return None
+            message = f"Jinja2's token {value!r} is not in its own text"
+            raise ValueError(message)
         at = start + len(value)
-        found.append((kind, sizes[places[start]], sizes[places[at]], value))
+        found.append((kind, sizes[places[start]], sizes[stops[at]], value))
     return found
 
 
@@ -124,7 +127,7 @@ def blanked(source: bytes, found: list[tuple[str, int, int, str]]) -> bytes:
 def definitions(found: list[tuple[str, int, int, str]]) -> list[tuple[int, int]]:
     """Return the spans of the macros, tests and materializations, nested ones each.
 
-    A block whose first name is one opens a span, closed by its end word.
+    A block whose first name is one opens a span, closed by its own end word.
     """
     stack, spans = [], []
     for index, (kind, start, _, _) in enumerate(found):
@@ -132,10 +135,10 @@ def definitions(found: list[tuple[str, int, int, str]]) -> list[tuple[int, int]]
             continue
         word = next((v for k, _, _, v in found[index + 1:index + 3] if k == "name"), "")
         if word in DEFINITIONS:
-            stack.append(start)
-        elif word in DEFINITIONS.values() and stack:
+            stack.append((start, DEFINITIONS[word]))
+        elif stack and word == stack[-1][1]:
             end = next(e for k, _, e, _ in found[index:] if k == "block_end")
-            spans.append((stack.pop(), end))
+            spans.append((stack.pop()[0], end))
     return spans
 
 
@@ -158,9 +161,10 @@ def gaps(root: tree_sitter.Node, *, jinja: bool) -> tuple[list[int], list[int]]:
     """Return the starts of ROOT's gaps in order, and the furthest end so far.
 
     A gap is an ERROR or MISSING node; with JINJA, our grammars', a skipped
-    branch or a stray `loose` node too.
+    branch or a stray `loose` node too. A MISSING node, of no width, spans
+    the bytes on both sides of it, so that it touches its line at a line's end.
     """
-    spans = sorted((n.start_byte, max(n.end_byte, n.start_byte + 1))
+    spans = sorted((n.start_byte - n.is_missing, max(n.end_byte, n.start_byte + 1))
                    for n in trees.nodes(root)
                    if n.is_error or n.is_missing or (jinja and (
                        n.type == "skipped_branch" or (
