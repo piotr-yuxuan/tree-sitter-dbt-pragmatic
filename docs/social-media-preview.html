@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later -->
+<!--
+  Social media preview of tree-sitter-dbt-pragmatic, 1280 by 640 px.  From
+  the repository's root, rasterise with
+  chromium --headless --screenshot=docs/social-media-preview.png
+  --window-size=1280,640 --force-device-scale-factor=1 --hide-scrollbars
+  docs/social-media-preview.html
+  Fonts: EB Garamond for the name and the line below it; Cascadia Mono for
+  the picture.  After dbt-mode's and static-sql-lineage's previews: a dark
+  warm ground, a cream name, a short red rule, one line below; on the
+  right, a model and the tree the grammar reads from it, a node shown
+  under one of its ancestors, the levels between left out.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tree-sitter-dbt-pragmatic social preview</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #14120e; overflow: hidden; }
+  svg { display: block; }
+  .title { font-family: 'EB Garamond', serif; font-weight: 500; }
+  .serif { font-family: 'EB Garamond', serif; font-weight: 400; }
+  .code { font-family: 'Cascadia Mono', monospace; font-weight: 500; font-size: 17px; white-space: pre; }
+  .kw { fill: #d9a35b; }
+  .tag { fill: #c8553d; }
+  .fn { fill: #8fb3a3; }
+  .str { fill: #b8c48a; }
+  .txt { fill: #e6dcc6; }
+  .dim { fill: #8b8170; }
+  .bar { fill: #1d1a15; }
+  .bartxt { fill: #d8ccb2; }
+</style>
+</head>
+<body>
+<svg width="1280" height="640" viewBox="0 0 1280 640" xmlns="http://www.w3.org/2000/svg" xml:space="preserve">
+  <defs>
+    <radialGradient id="warm" cx="72%" cy="48%" r="70%">
+      <stop offset="0" stop-color="#3a2a18" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#14120e" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="640" fill="#14120e"/>
+  <rect width="1280" height="640" fill="url(#warm)"/>
+
+  <!-- Name, rule and the line below -->
+  <text class="title" x="86" y="232" font-size="58" fill="#b9ad95">tree-sitter-</text>
+  <text class="title" x="84" y="318" font-size="88" fill="#efe6d2">dbt-pragmatic</text>
+  <rect x="88" y="352" width="96" height="4" fill="#c8553d"/>
+  <text class="serif" x="88" y="414" font-size="38" fill="#e6dcc6">The SQL and Jinja of dbt projects,</text>
+  <text class="serif" x="88" y="460" font-size="38" fill="#e6dcc6">read as one tree</text>
+
+  <!-- A stylised frame: the model above, its tree below -->
+  <g filter="url(#shadow)">
+    <rect x="676" y="70" width="532" height="500" rx="12" fill="#211e18" stroke="#3b352b" stroke-width="2"/>
+  </g>
+  <rect x="677" y="71" width="530" height="34" rx="11" fill="#2b2720"/>
+  <rect x="677" y="92" width="530" height="13" fill="#2b2720"/>
+  <text class="code dim" x="942" y="94" text-anchor="middle" font-size="15">orders.sql</text>
+
+  <g class="code">
+    <text x="698" y="140"><tspan class="kw">with</tspan><tspan class="txt"> orders </tspan><tspan class="kw">as</tspan><tspan class="txt"> (</tspan></text>
+    <text x="737.8" y="164"><tspan class="kw">select</tspan><tspan class="txt"> * </tspan><tspan class="kw">from</tspan><tspan class="txt"> </tspan><tspan class="tag">{{</tspan><tspan class="txt"> </tspan><tspan class="fn">ref</tspan><tspan class="txt">(</tspan><tspan class="str">'stg_orders'</tspan><tspan class="txt">) </tspan><tspan class="tag">}}</tspan></text>
+    <text x="737.8" y="188"><tspan class="tag">{%</tspan><tspan class="kw"> if </tspan><tspan class="fn">is_incremental</tspan><tspan class="txt">() </tspan><tspan class="tag">%}</tspan></text>
+    <text x="737.8" y="212"><tspan class="kw">where</tspan><tspan class="txt"> id &gt; </tspan><tspan class="tag">{{</tspan><tspan class="txt"> </tspan><tspan class="fn">var</tspan><tspan class="txt">(</tspan><tspan class="str">'last_id'</tspan><tspan class="txt">) </tspan><tspan class="tag">}}</tspan></text>
+    <text x="737.8" y="236"><tspan class="tag">{%</tspan><tspan class="kw"> endif </tspan><tspan class="tag">%}</tspan></text>
+    <text x="698" y="260"><tspan class="txt">)</tspan></text>
+  </g>
+
+  <rect x="677" y="280" width="530" height="30" class="bar"/>
+  <text class="code bartxt" x="698" y="301">syntax tree</text>
+
+  <g class="code">
+    <text x="698" y="342"><tspan class="fn">with_clause</tspan></text>
+    <text x="717.9" y="366"><tspan class="fn">cte</tspan><tspan class="txt">  orders</tspan></text>
+    <text x="737.8" y="390"><tspan class="fn">select_clause</tspan></text>
+    <text x="737.8" y="414"><tspan class="fn">from_clause</tspan></text>
+    <text x="757.8" y="438"><tspan class="tag">dbt_ref</tspan><tspan class="txt">  </tspan><tspan class="str">'stg_orders'</tspan></text>
+    <text x="737.8" y="462"><tspan class="tag">jinja_if_tag</tspan></text>
+    <text x="757.8" y="486"><tspan class="tag">dbt_is_incremental</tspan></text>
+    <text x="737.8" y="510"><tspan class="fn">where_clause</tspan></text>
+    <text x="757.8" y="534"><tspan class="tag">dbt_var</tspan><tspan class="txt">  </tspan><tspan class="str">'last_id'</tspan></text>
+  </g>
+</svg>
+</body>
+</html>
