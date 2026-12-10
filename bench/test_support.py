@@ -21,9 +21,10 @@ SECONDS = 5
 
 
 def read(source: bytes) -> dict[str, tuple[int, int]]:
-    """Return what the standard parser reads of SOURCE's units."""
+    """Return what the standard parser reads of SOURCE's units, the else view too."""
+    view, unshown = support.else_reading(source, PARSER)
     return support.read(support.units(source), PARSER.parse(source).root_node,
-                        external=False)
+                        external=False, view=view, unshown=unshown)
 
 
 def end_of(source: bytes, text: bytes, start: int = 0) -> int:
@@ -123,14 +124,28 @@ class Read(unittest.TestCase):
         self.assertEqual(read(b"select 1;\nfoo bar\n")["lines"], (1, 2))
 
     def test_line_in_else(self) -> None:
-        """Text that the parser skips is not read.
+        """A skipped `else` branch is read by the else view, its tag as a tag.
 
-        The skipped branch runs from the `else` tag through the `endif` tag:
-        of five lines, the `if` tag's and the first branch's are read.
+        The skipped branch runs from the `else` tag through the `endif` tag;
+        the else view shows what follows the `else` tag.
         """
         result = read(b"{% if a %}\nselect 1\n{% else %}\nselect 2\n{% endif %}\n")
-        self.assertEqual(result["lines"], (2, 5))
-        self.assertEqual(result["queries"], (1, 2))
+        self.assertEqual(result["lines"], (5, 5))
+        self.assertEqual(result["queries"], (2, 2))
+
+    def test_elif_unread(self) -> None:
+        """An `elif` branch, which neither reading shows, is not read."""
+        source = (b"{% if a %}\nselect 1\n{% elif b %}\nselect 2\n{% else %}\n"
+                  b"select 3\n{% endif %}\n")
+        result = read(source)
+        self.assertEqual(result["lines"], (5, 7))
+        self.assertEqual(result["queries"], (2, 3))
+
+    def test_cte_in_else(self) -> None:
+        """A CTE in an `else` branch is read by the else view's parse."""
+        source = (b"{% if a %}\nselect 1\n{% else %}\n"
+                  b"with q as (select 2) select * from q\n{% endif %}\n")
+        self.assertEqual(read(source)["ctes"], (1, 1))
 
     def test_missing_at_line_end(self) -> None:
         """A MISSING node at a line's end, of no width, touches that line."""
