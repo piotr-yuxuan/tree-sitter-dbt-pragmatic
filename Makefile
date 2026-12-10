@@ -39,10 +39,11 @@ lint:
 refs: generate
 	@python3 -I tests/refs.py
 
-# The Python unit tests: conform/, and the else view it imports.
+# The Python unit tests: conform/, the else view it imports, and bench/'s.
 python-tests: generate
 	python3 -I -m unittest discover -s conform
 	python3 -I -m unittest discover -s else-view
+	python3 -I -m unittest discover -s bench -p 'test_*.py'
 
 check: test fuzz scanner lint refs python-tests
 
