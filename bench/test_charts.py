@@ -215,6 +215,18 @@ class Svg(unittest.TestCase):
         self.assertEqual(list(drawn[0]), ["support-tuned.svg"])
         self.assertEqual(drawn[0], drawn[1])
 
+    def test_committed_charts_are_current(self) -> None:
+        """The README's charts in docs/ are those that the how-to's tables draw."""
+        docs = Path(__file__).resolve().parent.parent / "docs"
+        with tempfile.TemporaryDirectory() as scratch:
+            argv = ["charts", str(docs / "how-to" / "reproduce-figures.md"), scratch]
+            with mock.patch.object(sys, "argv", argv):
+                self.assertEqual(charts.main(), 0)
+            drawn = {p.name: p.read_bytes() for p in Path(scratch).iterdir()}
+        self.assertEqual(sorted(drawn), ["support-held-out.svg", "support-tuned.svg"])
+        for name, data in drawn.items():
+            self.assertEqual(data, (docs / name).read_bytes(), name)
+
 
 if __name__ == "__main__":
     unittest.main()

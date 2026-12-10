@@ -65,8 +65,13 @@ compiles.
 
 ## Support
 
-How many of five units each grammar reads in the pinned projects, and their share. Every figure comes from one command,
-`bench/support`, on pinned inputs; [the how-to's tables](docs/how-to/reproduce-figures.md#the-figures) give them.
+What share of five units each grammar reads in the pinned projects: a chart per set of projects, a panel per dialect
+family. Every figure comes from one command, `bench/support`, on pinned inputs, and `bench/charts` draws the charts
+from [the how-to's tables](docs/how-to/reproduce-figures.md#the-figures), which give the counts.
+
+![Tuned projects: per dialect family, bars of the share of files, lines, macros, CTEs and queries that as is, plain and tree-sitter-sql read](./docs/support-tuned.svg)
+
+![Held out projects: per dialect family, bars of the share of files, lines, macros, CTEs and queries that as is, plain and tree-sitter-sql read](./docs/support-held-out.svg)
 
 - *Files*: the `.sql` files; read when the tree holds no ERROR or MISSING node.
 - *Lines*: the lines that hold more than white space; read when no error or stray text touches them, in the first

@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="830" height="396" viewBox="0 0 830 396" role="img" aria-labelledby="title desc">
+<title id="title">Tuned projects, 2,616 files: the share of each unit read</title><desc id="desc">Per family (standard, Snowflake) and unit (Files, Lines, Macros, CTEs, Queries), the share that as is, plain, tree-sitter-sql read. The tables are in docs/how-to/reproduce-figures.md.</desc>
+<style>text{font:12px system-ui,sans-serif}.title{font-size:14px;font-weight:600}.head{font-weight:600}line{stroke-width:1;shape-rendering:crispEdges}.surface{fill:#fcfcfb}.ink{fill:#0b0b0b}.ink2{fill:#52514e}.muted{fill:#898781}.grid{stroke:#e1e0d9}.base{stroke:#c3c2b7}.as-is{fill:#2a78d6}.plain{fill:#eb6834}.tree-sitter-sql{fill:#1baf7a}@media (prefers-color-scheme:dark){.surface{fill:#1a1a19}.ink{fill:#f0efec}.ink2{fill:#c3c2b7}.muted{fill:#898781}.grid{stroke:#2c2c2a}.base{stroke:#383835}.as-is{fill:#3987e5}.plain{fill:#d95926}.tree-sitter-sql{fill:#199e70}}</style>
+<rect class="surface" width="830" height="396"/>
+<text class="ink title" x="12" y="24">Tuned projects, 2,616 files: the share of each unit read</text>
+<rect class="as-is" x="12" y="40" width="12" height="12" rx="2"/><text class="ink2" x="30" y="50">as is</text><rect class="plain" x="89" y="40" width="12" height="12" rx="2"/><text class="ink2" x="107" y="50">plain</text><rect class="tree-sitter-sql" x="166" y="40" width="12" height="12" rx="2"/><text class="ink2" x="184" y="50">tree-sitter-sql</text>
+<text class="ink" x="56" y="120" text-anchor="end">Files</text>
+<text class="ink" x="56" y="176" text-anchor="end">Lines</text>
+<text class="ink" x="56" y="232" text-anchor="end">Macros</text>
+<text class="ink" x="56" y="288" text-anchor="end">CTEs</text>
+<text class="ink" x="56" y="344" text-anchor="end">Queries</text>
+<g transform="translate(64,0)"><text class="ink head" x="0" y="82">standard family</text><line class="base" x1="0.0" y1="90" x2="0.0" y2="366"/><text class="muted tick" x="0.0" y="382" text-anchor="middle">0%</text><line class="grid" x1="75.0" y1="90" x2="75.0" y2="366"/><text class="muted tick" x="75.0" y="382" text-anchor="middle">25%</text><line class="grid" x1="150.0" y1="90" x2="150.0" y2="366"/><text class="muted tick" x="150.0" y="382" text-anchor="middle">50%</text><line class="grid" x1="225.0" y1="90" x2="225.0" y2="366"/><text class="muted tick" x="225.0" y="382" text-anchor="middle">75%</text><line class="grid" x1="300.0" y1="90" x2="300.0" y2="366"/><text class="muted tick" x="300.0" y="382" text-anchor="middle">100%</text>
+<g><title>standard family, Files, as is: 99.5%</title>
+<path class="as-is" d="M0,96.0h294.5a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-294.5z"/>
+<text class="ink2 value" x="302.5" y="106.0">99.5%</text>
+</g>
+<g><title>standard family, Files, plain: 33.1%</title>
+<path class="plain" d="M0,110.0h95.3a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-95.3z"/>
+</g>
+<g><title>standard family, Files, tree-sitter-sql: 1.6%</title>
+<path class="tree-sitter-sql" d="M0,124.0h0.8a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-0.8z"/>
+<text class="ink2 value" x="8.8" y="134.0">1.6%</text>
+</g>
+<g><title>standard family, Lines, as is: 96.3%</title>
+<path class="as-is" d="M0,152.0h284.9a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-284.9z"/>
+<text class="ink2 value" x="292.9" y="162.0">96.3%</text>
+</g>
+<g><title>standard family, Lines, plain: 19.2%</title>
+<path class="plain" d="M0,166.0h53.6a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-53.6z"/>
+</g>
+<g><title>standard family, Lines, tree-sitter-sql: 14.7%</title>
+<path class="tree-sitter-sql" d="M0,180.0h40.1a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-40.1z"/>
+</g>
+<g><title>standard family, Macros, as is: 85.8%</title>
+<path class="as-is" d="M0,208.0h253.4a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-253.4z"/>
+<text class="ink2 value" x="261.4" y="218.0">85.8%</text>
+</g>
+<g><title>standard family, Macros, plain: 0.4%</title>
+<path class="plain" d="M0,222.0h0.0a1.2,1.2 0 0 1 1.2,1.2v9.6a1.2,1.2 0 0 1 -1.2,1.2h-0.0z"/>
+<text class="ink2 value" x="5.2" y="232.0">0.4%</text>
+</g>
+<g><title>standard family, Macros, tree-sitter-sql: 0.3%</title>
+<path class="tree-sitter-sql" d="M0,236.0h0.0a0.9,0.9 0 0 1 0.9,0.9v10.2a0.9,0.9 0 0 1 -0.9,0.9h-0.0z"/>
+<text class="ink2 value" x="4.9" y="246.0">0.3%</text>
+</g>
+<g><title>standard family, CTEs, as is: 99.9%</title>
+<path class="as-is" d="M0,264.0h295.7a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-295.7z"/>
+<text class="ink2 value" x="303.7" y="274.0">99.9%</text>
+</g>
+<g><title>standard family, CTEs, plain: 60.7%</title>
+<path class="plain" d="M0,278.0h178.1a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-178.1z"/>
+</g>
+<g><title>standard family, CTEs, tree-sitter-sql: 32.3%</title>
+<path class="tree-sitter-sql" d="M0,292.0h92.9a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-92.9z"/>
+</g>
+<g><title>standard family, Queries, as is: 98.4%</title>
+<path class="as-is" d="M0,320.0h291.2a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-291.2z"/>
+<text class="ink2 value" x="299.2" y="330.0">98.4%</text>
+</g>
+<g><title>standard family, Queries, plain: 40.6%</title>
+<path class="plain" d="M0,334.0h117.8a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-117.8z"/>
+</g>
+<g><title>standard family, Queries, tree-sitter-sql: 39.3%</title>
+<path class="tree-sitter-sql" d="M0,348.0h113.9a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-113.9z"/>
+</g>
+</g>
+<g transform="translate(447,0)"><text class="ink head" x="0" y="82">Snowflake family</text><line class="base" x1="0.0" y1="90" x2="0.0" y2="366"/><text class="muted tick" x="0.0" y="382" text-anchor="middle">0%</text><line class="grid" x1="75.0" y1="90" x2="75.0" y2="366"/><text class="muted tick" x="75.0" y="382" text-anchor="middle">25%</text><line class="grid" x1="150.0" y1="90" x2="150.0" y2="366"/><text class="muted tick" x="150.0" y="382" text-anchor="middle">50%</text><line class="grid" x1="225.0" y1="90" x2="225.0" y2="366"/><text class="muted tick" x="225.0" y="382" text-anchor="middle">75%</text><line class="grid" x1="300.0" y1="90" x2="300.0" y2="366"/><text class="muted tick" x="300.0" y="382" text-anchor="middle">100%</text>
+<g><title>Snowflake family, Files, as is: 99.5%</title>
+<path class="as-is" d="M0,96.0h294.5a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-294.5z"/>
+<text class="ink2 value" x="302.5" y="106.0">99.5%</text>
+</g>
+<g><title>Snowflake family, Files, plain: 33.1%</title>
+<path class="plain" d="M0,110.0h95.3a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-95.3z"/>
+</g>
+<g><title>Snowflake family, Files, tree-sitter-sql: 1.6%</title>
+<path class="tree-sitter-sql" d="M0,124.0h0.8a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-0.8z"/>
+<text class="ink2 value" x="8.8" y="134.0">1.6%</text>
+</g>
+<g><title>Snowflake family, Lines, as is: 96.3%</title>
+<path class="as-is" d="M0,152.0h284.9a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-284.9z"/>
+<text class="ink2 value" x="292.9" y="162.0">96.3%</text>
+</g>
+<g><title>Snowflake family, Lines, plain: 19.2%</title>
+<path class="plain" d="M0,166.0h53.6a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-53.6z"/>
+</g>
+<g><title>Snowflake family, Lines, tree-sitter-sql: 14.7%</title>
+<path class="tree-sitter-sql" d="M0,180.0h40.1a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-40.1z"/>
+</g>
+<g><title>Snowflake family, Macros, as is: 85.8%</title>
+<path class="as-is" d="M0,208.0h253.4a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-253.4z"/>
+<text class="ink2 value" x="261.4" y="218.0">85.8%</text>
+</g>
+<g><title>Snowflake family, Macros, plain: 0.4%</title>
+<path class="plain" d="M0,222.0h0.0a1.2,1.2 0 0 1 1.2,1.2v9.6a1.2,1.2 0 0 1 -1.2,1.2h-0.0z"/>
+<text class="ink2 value" x="5.2" y="232.0">0.4%</text>
+</g>
+<g><title>Snowflake family, Macros, tree-sitter-sql: 0.3%</title>
+<path class="tree-sitter-sql" d="M0,236.0h0.0a0.9,0.9 0 0 1 0.9,0.9v10.2a0.9,0.9 0 0 1 -0.9,0.9h-0.0z"/>
+<text class="ink2 value" x="4.9" y="246.0">0.3%</text>
+</g>
+<g><title>Snowflake family, CTEs, as is: 99.9%</title>
+<path class="as-is" d="M0,264.0h295.7a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-295.7z"/>
+<text class="ink2 value" x="303.7" y="274.0">99.9%</text>
+</g>
+<g><title>Snowflake family, CTEs, plain: 60.7%</title>
+<path class="plain" d="M0,278.0h178.1a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-178.1z"/>
+</g>
+<g><title>Snowflake family, CTEs, tree-sitter-sql: 32.3%</title>
+<path class="tree-sitter-sql" d="M0,292.0h92.9a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-92.9z"/>
+</g>
+<g><title>Snowflake family, Queries, as is: 98.4%</title>
+<path class="as-is" d="M0,320.0h291.2a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-291.2z"/>
+<text class="ink2 value" x="299.2" y="330.0">98.4%</text>
+</g>
+<g><title>Snowflake family, Queries, plain: 40.6%</title>
+<path class="plain" d="M0,334.0h117.8a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-117.8z"/>
+</g>
+<g><title>Snowflake family, Queries, tree-sitter-sql: 39.3%</title>
+<path class="tree-sitter-sql" d="M0,348.0h113.9a4.0,4.0 0 0 1 4.0,4.0v4.0a4.0,4.0 0 0 1 -4.0,4.0h-113.9z"/>
+</g>
+</g>
+</svg>
