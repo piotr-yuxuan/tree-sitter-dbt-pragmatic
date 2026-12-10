@@ -16,8 +16,9 @@
           pkgs.nodejs
           pkgs.gcc
           pkgs.gnumake
-          # The bench scripts read trees through py-tree-sitter.
-          (pkgs.python3.withPackages (ps: [ ps.tree-sitter ps.lizard ]))
+          # The bench scripts read trees through py-tree-sitter; conform/
+          # reads Jinja through Jinja2.
+          (pkgs.python3.withPackages (ps: [ ps.tree-sitter ps.lizard ps.jinja2 ]))
           pkgs.ast-grep
           pkgs.emacs-nox
           pkgs.git
