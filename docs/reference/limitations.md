@@ -7,8 +7,9 @@ What the grammar does not do, and why.
 Clauses are flat: a file's tree holds `select_clause`, `from_clause`,
 `where_clause` and the others side by side, with no node for the statement
 they make. So an ast-grep pattern of several clauses, `select * from $T`,
-is several nodes and matches nothing; a pattern of one clause, a `kind`
-rule with `inside`, or a pattern with a `context` and a `selector` does.
+is several nodes, which ast-grep rejects as a pattern; a pattern of one
+clause, a `kind` rule with `inside`, or a pattern with a `context` and a
+`selector` matches.
 
 A `statement` node, clauses grouped up to a `;` or a Jinja boundary, was
 measured on the 15 pinned projects (plan 019, step 5) and not kept, as

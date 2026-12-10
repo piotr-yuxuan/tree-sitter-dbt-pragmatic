@@ -1,0 +1,62 @@
+rule	match	replacement
+wrong-bare-expression	macros/amount_in_dollars.sql:2
+expression-in-context	models/marts/orders.sql:27
+expression-in-context	macros/zero_if_null.sql:2
+any-case	models/staging/stg_orders.sql:7
+any-case	models/staging/stg_payments.sql:4
+any-case	models/marts/orders.sql:27
+any-case	macros/zero_if_null.sql:2
+wrong-direct-parent	-
+wrong-first-branch	-
+wrong-ref-pattern	models/marts/orders.sql:5
+wrong-ref-pattern	models/marts/orders.sql:12
+wrong-ref-pattern	models/marts/orders.sql:19
+wrong-ref-pattern	models/marts/order_events.sql:7
+wrong-ref-pattern	models/marts/order_events.sql:11
+wrong-ref-pattern	models/marts/order_events.sql:14
+wrong-ref-pattern	models/marts/order_events.sql:15
+wrong-ref-pattern	models/marts/order_events.sql:16
+wrong-ref-pattern	models/marts/customer_orders.sql:6
+wrong-ref-pattern	analyses/unclosed.sql:2
+ref-with-more-arguments	models/marts/order_events.sql:20
+refs-to-a-model	models/marts/orders.sql:5
+refs-to-a-model	models/marts/order_events.sql:11
+refs-to-a-model	models/marts/order_events.sql:15
+refs-to-a-model	models/marts/customer_orders.sql:5
+refs-to-a-model	models/marts/customer_orders.sql:6
+refs-to-a-model	analyses/unclosed.sql:2
+rename-a-model	models/marts/orders.sql:5	'stg_shop_orders'
+rename-a-model	models/marts/order_events.sql:11	'stg_shop_orders'
+rename-a-model	models/marts/order_events.sql:15	'stg_shop_orders'
+rename-a-model	models/marts/customer_orders.sql:5	'stg_shop_orders'
+rename-a-model	models/marts/customer_orders.sql:6	'stg_shop_orders'
+rename-a-model	analyses/unclosed.sql:2	'stg_shop_orders'
+joined-models	models/marts/order_events.sql:15
+joined-models	models/marts/order_events.sql:16
+joined-models	models/marts/order_events.sql:20
+sources-of-a-system	models/staging/stg_orders.sql:9
+sources-of-a-system	models/staging/stg_payments.sql:6
+incremental-without-unique-key	models/marts/order_events.sql:2
+incremental-filters	models/marts/orders.sql:35
+package-macro-calls	models/marts/customer_orders.sql:2
+package-macro-calls	models/marts/customer_orders.sql:5
+cte-names	models/marts/orders.sql:3
+cte-names	models/marts/orders.sql:9
+cte-names	models/marts/orders.sql:17
+cte-names	models/marts/orders.sql:23
+table-names	models/marts/orders.sql:29
+table-names	models/marts/orders.sql:30
+table-names	models/marts/orders.sql:34
+table-names	models/marts/order_events.sql:19
+final-select-star	models/marts/orders.sql:34
+select-star-from-a-model	models/marts/orders.sql:5
+select-star-from-a-model	models/marts/orders.sql:19
+union-without-all	models/marts/order_events.sql:12
+join-without-condition	models/marts/order_events.sql:20
+column-uses	models/staging/stg_payments.sql:4
+column-uses	models/marts/orders.sql:11
+column-uses	models/marts/orders.sql:27
+column-uses	analyses/unclosed.sql:1
+parse-errors	analyses/broken.sql:1
+skipped-branches	models/marts/order_events.sql:23
+unread-tags	models/marts/order_events.sql:8
