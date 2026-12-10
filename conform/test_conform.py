@@ -9,12 +9,14 @@ that no `make dist` is needed.
 
 import contextlib
 import io
+import itertools
 import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import jinja2
 import tree_sitter
 
 import conform
@@ -310,6 +312,191 @@ select id from {{ t }}
             finding = found(text)
             self.assertEqual((finding.rule, finding.klass, finding.where),
                              ("bracket-in-string", "benign", len(head)), head)
+
+
+# dbt's Jinja, enough to render the cases: its two extensions, no escaping.
+RENDER = jinja2.Environment(extensions=["jinja2.ext.do", "jinja2.ext.loopcontrols"],
+                            keep_trailing_newline=True,
+                            autoescape=jinja2.select_autoescape(default_for_string=False))
+MARKS = """select 0 as z
+{{- ' with u as (' if many -}}
+  select id from a
+{%- if many %}) select * from u{% endif %}
+"""
+CLOSE = """{% for t in tables %}
+{% if loop.first %}select * from ({% endif %}
+select id from {{ t }}
+{{ 'union all' if not loop.last else ') u' }}
+{% endfor %}
+"""
+ELSE_MARKS = """{% for c in columns %}
+  {%- if loop.first %}with checks as ({% endif -%}
+  select '{{ c }}' as column_name
+  {%- if not loop.last -%}
+    union all
+  {%- else +%}
+    ) select * from checks
+  {%+ endif %}
+{% endfor %}
+"""
+ESCAPED = """{% if many %}with u as ({% endif %}
+select id from a
+{{ ")\\n select * from u" if many }}
+"""
+
+
+def fixed(text: str, path: str = "models/m.sql", *, set_blocks: bool = False) -> str:
+    """Return TEXT at PATH as `fix` leaves it, with the standard family."""
+    out, _ = conform.repair(text.encode(), path, PARSERS, "standard",
+                            set_blocks=set_blocks)
+    return out.decode()
+
+
+def combinations(**values: list) -> list[dict]:
+    """Return every combination of VALUES, a list of values per name."""
+    return [dict(zip(values, chosen, strict=True))
+            for chosen in itertools.product(*values.values())]
+
+
+class Fixes(unittest.TestCase):
+    """Each fix: its exact text, a clean parse, the same render (decision 6)."""
+
+    def check_fixed(self, before: str, after: str, contexts: list[dict],
+                    path: str = "models/m.sql", *, set_blocks: bool = False) -> None:
+        """Assert that fixing BEFORE gives AFTER, clean, rendering the same."""
+        self.assertEqual(fixed(before, path, set_blocks=set_blocks), after)
+        for family, parser in PARSERS.items():
+            self.assertIsNone(conform.first_error(parser.parse(after.encode()).root_node),
+                              family)
+        for context in contexts:
+            self.assertEqual(RENDER.from_string(after).render(context),
+                             RENDER.from_string(before).render(context), context)
+
+    def test_fix_stray_closer(self) -> None:
+        """The stray `}` or `%}` is deleted; the macros render the same.
+
+        dbt renders a macro file's macros, never its top level.
+        """
+        self.check_fixed(STRAY, "{% macro a() %}select 1{% endmacro %}\n", [],
+                         "macros/a.sql")
+        before = ("{% macro a() %}select 1{% endmacro %}\n{#- b -#}%}\n"
+                  "{% macro b() %}select 2{% endmacro %}\n")
+        after = fixed(before, "macros/a.sql")
+        self.assertEqual(after, before.replace("%}\n{% macro b", "\n{% macro b"))
+        self.assertIsNone(conform.examine(after.encode(), "macros/a.sql", PARSERS,
+                                          "standard"))
+        for name in ["a", "b"]:
+            self.assertEqual(getattr(RENDER.from_string(after).module, name)(),
+                             getattr(RENDER.from_string(before).module, name)())
+
+    def test_fix_bracket_in_string(self) -> None:
+        """`{{ 'a (' if c }}` becomes `{% if c %}a ({% endif %}`, marks outside."""
+        self.check_fixed(STRING, STRING.replace(
+            "{{ 'with unioned as (' if sources | length > 1 }}",
+            "{% if sources | length > 1 %}with unioned as ({% endif %}"),
+            combinations(sources=[["a"], ["a", "b"]]))
+        self.check_fixed(MARKS, MARKS.replace(
+            "{{- ' with u as (' if many -}}", "{%- if many %} with u as ({% endif -%}"),
+            combinations(many=[False, True]))
+
+    def test_fix_bracket_in_string_else_value(self) -> None:
+        """The bracket in the `else` value goes first, the `not` removed."""
+        self.check_fixed(CLOSE, CLOSE.replace(
+            "{{ 'union all' if not loop.last else ') u' }}",
+            "{% if loop.last %}) u{% else %}union all{% endif %}"),
+            combinations(tables=[["a"], ["a", "b", "c"]]))
+
+    def test_fix_escaped_string(self) -> None:
+        """A value's escape is written decoded: Jinja2 decodes it in `{{ }}` only."""
+        self.check_fixed(ESCAPED, ESCAPED.replace(
+            '{{ ")\\n select * from u" if many }}',
+            "{% if many %})\n select * from u{% endif %}"),
+            combinations(many=[False, True]))
+
+    def test_fix_bracket_in_else(self) -> None:
+        """`{% if not c %}A{% else %}B{% endif %}` becomes `{% if c %}B{% else %}A`."""
+        self.check_fixed(ELSE, ELSE.replace(
+            "{% if not loop.last %}union all{% else %}) select * from checks"
+            "{% endif %}",
+            "{% if loop.last %}) select * from checks{% else %}union all{% endif %}"),
+            combinations(columns=[["a"], ["a", "b", "c"]]))
+        self.check_fixed(ELSE_MARKS, ELSE_MARKS.replace(
+            "{%- if not loop.last -%}\n    union all\n  {%- else +%}\n"
+            "    ) select * from checks\n  {%+ endif %}",
+            "{%- if loop.last +%}\n    ) select * from checks\n  {%+ else -%}\n"
+            "    union all\n  {%- endif %}"),
+            combinations(columns=[["a"], ["a", "b", "c"]]))
+
+    def test_fix_set_block_data(self) -> None:
+        """With --set-blocks, a body of text is wrapped in `raw`, white space out."""
+        self.assertEqual(fixed(PROSE, "macros/w.sql"), PROSE)
+        after = PROSE.replace("{% set msg %}\nThe", "{% set msg %}\n{% raw %}The") \
+            .replace("schema.\n{% endset %}", "schema.{% endraw %}\n{% endset %}")
+        self.assertEqual(fixed(PROSE, "macros/w.sql", set_blocks=True), after)
+        logged: list[str] = []
+        for text in [PROSE, after]:
+            RENDER.from_string(text, globals={"log": logged.append}).module.w()
+        self.assertEqual(logged[0], logged[1])
+        jinja = PROSE.replace("The macro", "The {{ m }} macro")
+        self.assertEqual(fixed(jinja, "macros/w.sql", set_blocks=True), jinja)
+
+    def test_fix_left_alone(self) -> None:
+        """An unpaired bracket, and a value holding a Jinja delimiter, stay."""
+        for text in [STRING_UNPAIRED, ELSE_UNPAIRED,
+                     STRING.replace("'with unioned as ('", "'with {{ u }} as ('")]:
+            self.assertEqual(fixed(text), text)
+
+    def test_fix_not_a_or_b(self) -> None:
+        """`not a or b` is `Or(Not(a), b)`: removing the word would change it."""
+        text = ELSE.replace("if not loop.last", "if not loop.last or x")
+        site = conform.read(text.encode(), "models/m.sql", PARSERS, "standard")
+        where = text.index("{% if not loop.last or x")
+        self.assertIsInstance(conform.swap_else(site, where), str)
+
+    def test_fix_guard(self) -> None:
+        """An edit is undone if an error stays before its end, or a family breaks."""
+        text = "select 'a\\'b' as c from t\n"
+        site = conform.read(text.encode(), "models/m.sql", PARSERS, "standard")
+        self.assertFalse(conform.guard(site, text.encode(), len(text)))
+        self.assertFalse(conform.guard(site, b"select 'a\\' as c from t\n", 0))
+        self.assertTrue(conform.guard(site, b"select 'ab' as c from t\n", 0))
+
+    def test_fix_dbt_packages_refused(self) -> None:
+        """`fix` refuses a path under dbt_packages/: exit 2, nothing written."""
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch, "dbt_packages", "p", "macros", "a.sql")
+            path.parent.mkdir(parents=True)
+            path.write_text(STRAY)
+            with (contextlib.redirect_stderr(io.StringIO()),
+                  self.assertRaises(SystemExit) as caught):
+                conform.main(["fix", str(path)], PARSERS)
+            self.assertEqual(caught.exception.code, 2)
+            self.assertEqual(path.read_text(), STRAY)
+
+    def test_fix_output(self) -> None:
+        """`fix` prints a note per edit and exits as `check` would after it."""
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch, "macros", "a.sql")
+            path.parent.mkdir()
+            path.write_text(STRAY)
+            status, output = run("fix", str(path))
+            self.assertEqual(status, 0)
+            self.assertRegex(output, LINE)
+            self.assertIn(f"{path}:1:38: note: fixed: ", output)
+            self.assertEqual(run("check", str(path)), (0, ""))
+
+    def test_fix_diff(self) -> None:
+        """`fix --diff` prints the diff alone, writes nothing, exits as `check`."""
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch, "macros", "a.sql")
+            path.parent.mkdir()
+            path.write_text(STRAY)
+            status, output = run("fix", "--diff", str(path))
+            self.assertEqual(status, 1)
+            self.assertIn("-{% macro a() %}select 1{% endmacro %}}\n", output)
+            self.assertIn("+{% macro a() %}select 1{% endmacro %}\n", output)
+            self.assertNotIn(": warning: ", output)
+            self.assertEqual(path.read_text(), STRAY)
 
 
 if __name__ == "__main__":
