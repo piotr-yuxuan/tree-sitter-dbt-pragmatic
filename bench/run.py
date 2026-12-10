@@ -16,7 +16,8 @@ bytes of opaque Jinja in `{{ }}` (a head's rest is not counted: it was part
 of a tag wholly opaque before heads were parsed); then the `{{ }}` of a
 clean file, structured, partly
 structured, opaque; and a hash of the tree's named nodes and ranges. Totals
-go to stderr.
+go to stderr, a line per kind, macros (files under a `macros/` folder) and
+other files: the clean files, all the files, and the clean ones' share.
 """
 
 import sys
@@ -29,6 +30,9 @@ import trees
 
 # At most four workers, as the repository's rules say.
 WORKERS = 4
+# How the totals name each kind: a file not under `macros/` is not
+# always a model, as tests and analyses are not.
+LABELS = {"macro": "macros", "model": "other files"}
 _parser = None
 
 
@@ -62,7 +66,8 @@ def main() -> int:
             totals[cells[2]][0] += 1
             totals[cells[2]][1] += int(cells[3])
     for kind, (files, clean) in totals.items():
-        sys.stderr.write(f"{kind}s: {clean} of {files} clean\n")
+        share = f"{100 * clean / files:.1f}%" if files else "no file"
+        sys.stderr.write(f"{LABELS[kind]}: {clean} of {files} clean, {share}\n")
     return 0
 
 
