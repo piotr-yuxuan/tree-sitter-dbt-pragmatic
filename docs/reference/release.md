@@ -13,7 +13,11 @@ five files; its tag is the version, without `v`, as `0.1.0` is.
    no tag has it yet; CD then runs `make dist` on Linux and macOS and
    creates the tag and a GitHub release, with each platform's libraries
    and the parsers' sources. A version already tagged releases nothing;
-   versions that disagree fail the run.
+   versions that disagree fail the run. A failed upload leaves no tag and
+   no release, and a manual run of CD from `main` retries it.
+   Each platform's libraries are packed as
+   `tree-sitter-dbt-pragmatic-VERSION-OS-ARCH.tar.gz`, as `uname` names
+   them: `linux-x86_64` and `darwin-arm64`.
 3. Locally, `make dist` writes the same files into `dist/VERSION/`: per
    parser, its library and its sources' tarball, `src/` at its root and no
    symbolic link.
