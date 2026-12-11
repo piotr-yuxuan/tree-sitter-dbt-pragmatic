@@ -217,6 +217,7 @@ class Check(unittest.TestCase):
         """
         _, tables, _ = run_main()
         changed = tables.replace("| 99 (99.0%)", "| 98 (99.0%)", 1)
+        self.assertIn("| 39 (97.5%)", tables)
         before, _, after = changed.rpartition("| 39 (97.5%)")
         changed = f"{before}| 38 (97.5%){after}"
         with tempfile.TemporaryDirectory() as scratch:
