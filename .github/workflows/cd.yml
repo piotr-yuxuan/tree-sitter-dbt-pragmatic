@@ -115,7 +115,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # gh keeps the release a draft until every file is up, and deletes it
-        # if one fails; a draft makes no tag, so a manual run from main retries.
+        # if one fails; a draft makes no tag, so a manual run from main
+        # normally retries. A tag left without a release is deleted by hand.
         run: |
           gh release create "$VERSION" upload/* --repo "$GITHUB_REPOSITORY" \
             --target "$TESTED_SHA" --title "$VERSION" --generate-notes
