@@ -210,10 +210,16 @@ class Check(unittest.TestCase):
         self.assertEqual((status, out, err), (0, tables, ""))
 
     def test_check_names_the_file(self) -> None:
-        """A file with one figure changed fails, and stderr names it and the table."""
+        """A figure changed in the first and the last table: both, and only they, named.
+
+        A set's two families have the same counts, so the last table's figure
+        is changed at its last occurrence.
+        """
         _, tables, _ = run_main()
         changed = tables.replace("| 99 (99.0%)", "| 98 (99.0%)", 1)
-        self.assertNotEqual(changed, tables)
+        self.assertIn("| 39 (97.5%)", tables)
+        before, _, after = changed.rpartition("| 39 (97.5%)")
+        changed = f"{before}| 38 (97.5%){after}"
         with tempfile.TemporaryDirectory() as scratch:
             good, bad = Path(scratch) / "good.md", Path(scratch) / "bad.md"
             good.write_text(tables)
@@ -222,7 +228,10 @@ class Check(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn(str(bad), err)
         self.assertNotIn(str(good), err)
-        self.assertIn("### Tuned, standard family", err)
+        headings = [line for line in tables.splitlines() if line.startswith("### ")]
+        named = [heading for heading in headings if heading in err]
+        self.assertEqual(named, ["### Tuned, standard family",
+                                 "### Held out, Snowflake family"])
 
 
 if __name__ == "__main__":
