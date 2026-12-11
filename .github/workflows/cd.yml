@@ -1,0 +1,119 @@
+name: CD
+
+# Once CI passes on a push to main, release the version that every
+# tree-sitter.json names, if no tag has it yet: the tag, without `v`, and
+# a GitHub release with each platform's libraries and the parsers'
+# sources. A manual run from main retries it, its own tests first.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TESTED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  guard:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Release from main only, not from $GITHUB_REF"
+            exit 1
+          fi
+
+  tests:
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    needs: [tests]
+    # A manual run needs its own tests to pass. An automatic run needs the CI
+    # run that triggered it to have passed on a push, not on a pull request.
+    if: >-
+      ${{ !cancelled() && (
+        needs.tests.result == 'success' ||
+        (github.event_name == 'workflow_run'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push')) }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TESTED_SHA }}
+          fetch-depth: 0
+      - id: version
+        name: Find the version to release
+        run: |
+          set -euo pipefail
+          # CI runs finish out of order. Release only the tip of main, so that
+          # a newer commit never gets an older version.
+          git fetch --quiet origin main
+          if [ "$(git rev-parse origin/main)" != "$TESTED_SHA" ]; then
+            echo "::notice::$TESTED_SHA is no longer the tip of main; the newer commit releases itself."
+            exit 0
+          fi
+          version=$(python3 ci/release.py)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version to release: ${version:-none, its tag exists}"
+
+  build:
+    needs: [version]
+    if: needs.version.outputs.version != ''
+    name: build, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TESTED_SHA }}
+      - uses: cachix/install-nix-action@v32
+      - name: Build the libraries and the sources
+        run: nix develop --command make dist
+      - name: Pack this platform's libraries, and on Linux the sources
+        run: |
+          set -euo pipefail
+          os=$(uname -s | tr '[:upper:]' '[:lower:]')
+          mkdir upload
+          name="tree-sitter-dbt-pragmatic-$VERSION-$os-$(uname -m).tar.gz"
+          (cd "dist/$VERSION" && tar -czf "$GITHUB_WORKSPACE/upload/$name" libtree-sitter-*.so)
+          if [ "$RUNNER_OS" = Linux ]; then cp "dist/$VERSION"/*-src.tar.gz upload/; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.os }}
+          path: upload/
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: upload
+          merge-multiple: true
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" upload/* --repo "$GITHUB_REPOSITORY" \
+            --target "$TESTED_SHA" --title "$VERSION" --generate-notes

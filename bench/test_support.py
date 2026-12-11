@@ -7,8 +7,13 @@ With this repository's standard parser; tree-sitter-sql's reading is
 checked where it is fetched, by the plan's acceptance script.
 """
 
+import contextlib
+import io
+import tempfile
 import time
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import support
 import tree_sitter
@@ -169,6 +174,55 @@ class Read(unittest.TestCase):
         self.assertIn("| 1,742 of 1,829 (95.2%) ", rows[5])
         self.assertEqual([c.strip() for c in rows[0].strip("|").split("|")],
                          ["Unit", "Count", *files])
+
+
+
+def fake_measure(name: str, _folder: Path, _sql: Path) -> dict:
+    """Return counts for every family and column of the set NAME, the same each time."""
+    present = 100 if name == "corpus" else 40
+    return {(family, column): {unit: [present - i - j, present]
+                               for j, unit in enumerate(support.ROWS)}
+            for family in support.FAMILIES
+            for i, column in enumerate(support.COLUMNS)}
+
+
+def run_main(*arguments: str) -> tuple[int, str, str]:
+    """Run bench/support's main on fake counts: its status, stdout and stderr."""
+    out, err = io.StringIO(), io.StringIO()
+    with (mock.patch.object(support, "measure", fake_measure),
+          mock.patch.object(support.trees, "language"),
+          mock.patch("sys.argv", ["support", "c", "h", "s", *arguments]),
+          contextlib.redirect_stdout(out), contextlib.redirect_stderr(err)):
+        status = support.main()
+    return status, out.getvalue(), err.getvalue()
+
+
+class Check(unittest.TestCase):
+    """--check: a file must hold every heading and table as printed."""
+
+    def test_check_passes(self) -> None:
+        """A file that holds the four tables among other text passes, silently."""
+        _, tables, _ = run_main()
+        with tempfile.TemporaryDirectory() as scratch:
+            figures = Path(scratch) / "figures.md"
+            figures.write_text(f"# Figures\n\nSome prose.\n\n{tables}More prose.\n")
+            status, out, err = run_main("--check", str(figures))
+        self.assertEqual((status, out, err), (0, tables, ""))
+
+    def test_check_names_the_file(self) -> None:
+        """A file with one figure changed fails, and stderr names it and the table."""
+        _, tables, _ = run_main()
+        changed = tables.replace("| 99 (99.0%)", "| 98 (99.0%)", 1)
+        self.assertNotEqual(changed, tables)
+        with tempfile.TemporaryDirectory() as scratch:
+            good, bad = Path(scratch) / "good.md", Path(scratch) / "bad.md"
+            good.write_text(tables)
+            bad.write_text(changed)
+            status, _, err = run_main("--check", str(good), str(bad))
+        self.assertEqual(status, 1)
+        self.assertIn(str(bad), err)
+        self.assertNotIn(str(good), err)
+        self.assertIn("### Tuned, standard family", err)
 
 
 if __name__ == "__main__":
