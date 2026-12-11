@@ -19,7 +19,7 @@ LIZARD_DIRS := $(wildcard common bench else-view tests conform)
 CACHE ?= $(HOME)/.cache/tree-sitter-dbt-pragmatic
 export DBT_PRAGMATIC_CORPUS ?= $(CACHE)/corpus
 
-.PHONY: generate test fuzz scanner lint refs python-tests check dist bench-public bench
+.PHONY: generate test fuzz scanner lint refs python-tests check dist fetch figures bench-public bench
 
 generate:
 	@$(TS) --version | grep -qx 'tree-sitter $(TS_VERSION)' \
@@ -63,6 +63,23 @@ dist: generate
 	  tar -czhf dist/$(VERSION)/tree-sitter-$$n-src.tar.gz -C $$p \
 	    src/parser.c src/scanner.c src/scanner.h src/tree_sitter src/grammar.json src/node-types.json || exit 1; \
 	done
+
+# The pinned inputs: the two sets' projects and the external grammar, each
+# at its commit. Needs the network the first time.
+fetch:
+	bench/fetch $(CACHE)/corpus bench/corpus.tsv
+	bench/fetch $(CACHE)/heldout bench/heldout.tsv
+	bench/fetch $(CACHE)/grammars bench/grammars.tsv
+
+# Whether the how-to's tables are those the grammar gives on the fetched
+# inputs, and the README's charts those the tables draw, byte for byte.
+figures: generate
+	bench/support $(CACHE)/corpus $(CACHE)/heldout $(CACHE)/grammars/DerekStride__tree-sitter-sql \
+	  --check docs/how-to/reproduce-figures.md
+	@mkdir -p build/charts
+	bench/charts docs/how-to/reproduce-figures.md build/charts
+	cmp build/charts/support-tuned.svg docs/support-tuned.svg
+	cmp build/charts/support-held-out.svg docs/support-held-out.svg
 
 # The benchmark's public half, on $$DBT_PRAGMATIC_CORPUS: fails on a
 # regression against bench/baseline/ that bench/accepted-losses.tsv does
