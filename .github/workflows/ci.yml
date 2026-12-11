@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  workflow_call: # reused by cd.yml
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: make check, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The flake's two shells; Windows has no Nix.
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Run the checks
+        run: nix develop --command make check
+
+  bench:
+    name: benchmark and figures, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Restore the pinned inputs
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/tree-sitter-dbt-pragmatic
+          key: pinned-${{ runner.os }}-${{ hashFiles('bench/corpus.tsv', 'bench/heldout.tsv', 'bench/grammars.tsv') }}
+      - name: Fetch the pinned inputs
+        run: nix develop --command make fetch
+      - name: Run the benchmark's public half
+        run: nix develop --command make bench-public
+      - name: Check the figures
+        run: nix develop --command make figures

@@ -38,6 +38,7 @@ scanner: generate
 
 lint:
 	lizard -C 10 -w $(LIZARD_DIRS)
+	actionlint .github/workflows/*.yml
 
 # The references refs.scm finds on test/fixtures/, as the fixtures hold them.
 refs: generate
