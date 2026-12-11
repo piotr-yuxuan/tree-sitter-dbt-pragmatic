@@ -33,6 +33,8 @@ first: the shell's `-rpath` of its own output folder splits at the space.
    bench/fetch ~/.cache/tree-sitter-dbt-pragmatic/grammars bench/grammars.tsv
    ```
 
+   `make fetch` runs the three commands of steps 1 and 2.
+
 3. Generate the parsers:
 
    ```bash
@@ -57,6 +59,11 @@ first: the shell's `-rpath` of its own output folder splits at the space.
    ```bash
    bench/charts docs/how-to/reproduce-figures.md docs
    ```
+
+   `make figures` runs steps 4 and 5 as a check, as CI does on every push:
+   it fails, naming the file, when the tables below are not those that
+   `bench/support` prints, or when a chart is not the one that
+   `bench/charts` draws from them.
 
 ## The figures
 
