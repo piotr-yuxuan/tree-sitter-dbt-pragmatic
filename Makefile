@@ -14,8 +14,12 @@ export TREE_SITTER_LIBDIR := $(CURDIR)/build/lib
 # A fixed seed, so that a failure can be replayed.
 export TREE_SITTER_SEED ?= 1
 LIZARD_DIRS := $(wildcard common bench else-view tests conform)
+# Where the pinned inputs are fetched; the benchmark reads the corpus there
+# unless DBT_PRAGMATIC_CORPUS names another folder.
+CACHE ?= $(HOME)/.cache/tree-sitter-dbt-pragmatic
+export DBT_PRAGMATIC_CORPUS ?= $(CACHE)/corpus
 
-.PHONY: generate test fuzz scanner lint refs python-tests check dist bench
+.PHONY: generate test fuzz scanner lint refs python-tests check dist bench-public bench
 
 generate:
 	@$(TS) --version | grep -qx 'tree-sitter $(TS_VERSION)' \
@@ -60,15 +64,19 @@ dist: generate
 	    src/parser.c src/scanner.c src/scanner.h src/tree_sitter src/grammar.json src/node-types.json || exit 1; \
 	done
 
-# The benchmark, on $$DBT_PRAGMATIC_CORPUS and $$DBT_PRAGMATIC_FIRST_LISTS:
-# fails on a regression against bench/baseline/ that
-# bench/accepted-losses.tsv does not list, or on a verdict of conform on
-# the corpus that bench/conform-rules.tsv does not hold.
-bench: generate
+# The benchmark's public half, on $$DBT_PRAGMATIC_CORPUS: fails on a
+# regression against bench/baseline/ that bench/accepted-losses.tsv does
+# not list, or on a verdict of conform on the corpus that
+# bench/conform-rules.tsv does not hold.
+bench-public: generate
 	@mkdir -p build
 	@for p in $(JINJA); do \
 	  bench/run $$p > build/rows-$$p.tsv && bench/compare $$p build/rows-$$p.tsv || exit 1; \
-	  bench/first $$p 2>/dev/null || exit 1; \
 	done
 	@bench/slots
 	@bench/conform
+
+# The whole benchmark: the public half, then each Jinja parser against
+# spike 4 on $$DBT_PRAGMATIC_FIRST_LISTS, the user's local files.
+bench: bench-public
+	@for p in $(JINJA); do bench/first $$p 2>/dev/null || exit 1; done
