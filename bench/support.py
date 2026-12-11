@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 """Count what each grammar reads of five units on the pinned projects.
 
-Usage: bench/support CORPUS HELDOUT SQL
+Usage: bench/support CORPUS HELDOUT SQL [--check FILE...]
 
 CORPUS and HELDOUT are the sets' clones; SQL the clone of the external
 grammar that bench/grammars.tsv pins. Prints Markdown: per set and family a
@@ -12,8 +12,12 @@ the family's plain parser, and its Jinja parser as the files are and after
 `fix` and `fix --set-blocks`. Each file that Jinja2 cannot lex goes to
 standard error as `unlexed: PATH`. docs/how-to/reproduce-figures.md
 defines the units and what reading one means.
+
+With --check, each FILE must hold every heading and table as printed: one
+that does not is named on standard error, and the exit status is 1.
 """
 
+import argparse
 import bisect
 import itertools
 import re
@@ -365,19 +369,30 @@ def measure(name: str, folder: Path, sql: Path) -> dict[tuple[str, str], dict]:
 
 
 def main() -> int:
-    """Print the four tables; return 0."""
-    if len(sys.argv[1:]) != len(SETS) + 1:
-        sys.exit(__doc__)
-    corpus, heldout, sql = map(Path, sys.argv[1:])
+    """Print the four tables; return 1 if a FILE to check lacks one, else 0."""
+    parser = argparse.ArgumentParser(
+        usage="%(prog)s CORPUS HELDOUT SQL [--check FILE...]")
+    parser.add_argument("inputs", nargs=len(SETS) + 1, type=Path,
+                        metavar=("CORPUS", "HELDOUT", "SQL"))
+    parser.add_argument("--check", nargs="+", default=[], type=Path, metavar="FILE")
+    arguments = parser.parse_args()
+    corpus, heldout, sql = arguments.inputs
     trees.language(str(sql))  # built once, before the workers load it
+    blocks = []
     for name, folder in (("corpus", corpus), ("heldout", heldout)):
         totals = measure(name, folder, sql)
         for family, (_, word) in FAMILIES.items():
             columns = {c: {u: tuple(p) for u, p in totals[family, c].items()}
                        for c in COLUMNS}
             heading = f"### {SETS[name][1]}, {word} family"
-            sys.stdout.write(f"{heading}\n\n{table(columns)}\n")
-    return 0
+            blocks.append((heading, f"{heading}\n\n{table(columns)}\n"))
+    sys.stdout.write("".join(block for _, block in blocks))
+    texts = {path: path.read_text(encoding="utf-8") for path in arguments.check}
+    lacking = [f"{path}: lacks the table under {heading!r}\n"
+               for path, text in texts.items() for heading, block in blocks
+               if block not in text]
+    sys.stderr.writelines(lacking)
+    return int(bool(lacking))
 
 
 if __name__ == "__main__":

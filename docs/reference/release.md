@@ -1,15 +1,27 @@
 # Release
 
 The version is `metadata.version` in `tree-sitter.json`, and each folder's
-`tree-sitter.json` repeats it. The repository is local: a release is a
-tag on `main` and the files `make dist` writes; nothing is published.
+`tree-sitter.json` repeats it. A release is a plan that bumps it in the
+five files; its tag is the version, without `v`, as `0.1.0` is.
 
-1. In `nix develop`, with `DBT_PRAGMATIC_CORPUS` and
-   `DBT_PRAGMATIC_FIRST_LISTS` set: `make check`, then `make bench`.
-2. `make dist` writes `dist/VERSION/`: per parser, its library and its
-   sources' tarball, `src/` at its root and no symbolic link.
-3. On the user's word, an annotated tag on the merge commit:
+1. Before the merge, in `nix develop`: `make check`, then `make bench`
+   with `DBT_PRAGMATIC_FIRST_LISTS` set; without the first lists, `make
+   bench-public` runs the rest.
+2. Once the merge is on GitHub's `main` and CI has passed on it, CD,
+   `.github/workflows/cd.yml`, releases it. `ci/release.py` prints the
+   version when every `tree-sitter.json` names the same one, `X.Y.Z`, and
+   no tag has it yet; CD then runs `make dist` on Linux and macOS and
+   creates the tag and a GitHub release, with each platform's libraries
+   and the parsers' sources. A version already tagged releases nothing;
+   versions that disagree fail the run.
+3. Locally, `make dist` writes the same files into `dist/VERSION/`: per
+   parser, its library and its sources' tarball, `src/` at its root and no
+   symbolic link.
 
-   ```bash
-   git tag -a v0.1.0 -m "tree-sitter-dbt-pragmatic 0.1.0"
-   ```
+The first release, `0.1.0`, was tagged by hand, before CD:
+
+```bash
+git tag -a 0.1.0 -m "tree-sitter-dbt-pragmatic 0.1.0"
+```
+
+A tag pushed by hand stops CD from releasing its version.
