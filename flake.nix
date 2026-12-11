@@ -22,6 +22,10 @@
           pkgs.ast-grep
           pkgs.emacs-nox
           pkgs.git
+          # make lint checks the workflows; actionlint runs shellcheck on
+          # each of their scripts.
+          pkgs.actionlint
+          pkgs.shellcheck
         ];
       };
     in
