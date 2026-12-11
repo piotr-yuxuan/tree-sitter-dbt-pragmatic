@@ -13,7 +13,7 @@ JINJA := standard snowflake
 export TREE_SITTER_LIBDIR := $(CURDIR)/build/lib
 # A fixed seed, so that a failure can be replayed.
 export TREE_SITTER_SEED ?= 1
-LIZARD_DIRS := $(wildcard common bench else-view tests conform)
+LIZARD_DIRS := $(wildcard common bench else-view tests conform ci)
 # Where the pinned inputs are fetched; the benchmark reads the corpus there
 # unless DBT_PRAGMATIC_CORPUS names another folder.
 CACHE ?= $(HOME)/.cache/tree-sitter-dbt-pragmatic
@@ -43,11 +43,12 @@ lint:
 refs: generate
 	@python3 -I tests/refs.py
 
-# The Python unit tests: conform/, the else view it imports, and bench/'s.
+# The Python unit tests: conform/, the else view it imports, bench/'s and ci/'s.
 python-tests: generate
 	python3 -I -m unittest discover -s conform
 	python3 -I -m unittest discover -s else-view
 	python3 -I -m unittest discover -s bench -p 'test_*.py'
+	python3 -I -m unittest discover -s ci
 
 check: test fuzz scanner lint refs python-tests
 
